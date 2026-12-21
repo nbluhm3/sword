@@ -70,6 +70,7 @@ try { setTheme(localStorage.getItem('sword-theme')); } catch (e) {}
     <fieldset id="showbox"><legend>Show</legend><div class="row" id="only"></div></fieldset>
     <p id="status" role="status">Opening your verses…</p>
     <ul class="rows" id="list"></ul>
+    <button class="link cite">Copyright notices</button>
   </main>
 </section>
 
@@ -78,6 +79,7 @@ try { setTheme(localStorage.getItem('sword-theme')); } catch (e) {}
   <main class="wrap">
     <div class="card" id="addform"></div>
     <button class="wide" id="addmany">Add from a photo or list</button>
+    <button class="link cite">Copyright notices</button>
   </main>
 </section>
 
@@ -120,8 +122,10 @@ try { setTheme(localStorage.getItem('sword-theme')); } catch (e) {}
     <fieldset><legend>Translation, when a card doesn’t say</legend><div class="row" id="manyversion"></div></fieldset>
     <div><label for="paste">Paste one card or many</label>
       <textarea id="paste" rows="7" placeholder="John 11:35 NKJV&#10;Jesus wept."></textarea>
-      <p class="hint">Put each reference on its own line, with its passage below it.</p></div>
+      <p class="hint">Put each reference on its own line, with its passage below it. Or paste only the references, and Sword can look up the passages.</p></div>
     <p id="found" role="status"></p>
+    <button id="fill" class="wide" hidden></button>
+    <p class="hint" id="filled" role="status"></p>
     <div id="preview"></div>
   </div>
 </dialog>
@@ -130,6 +134,7 @@ try { setTheme(localStorage.getItem('sword-theme')); } catch (e) {}
   <div class="bar"><button data-close>Close</button><h2 id="qtitle"></h2><span id="progress"></span></div>
   <div id="modes" role="group" aria-label="Practice mode" hidden></div>
   <div class="page" id="stage"></div>
+  <p class="foot"><button class="link cite">Copyright notices</button></p>
 </dialog>
 
 <dialog id="panel" aria-labelledby="pantitle">
@@ -169,6 +174,14 @@ try { setTheme(localStorage.getItem('sword-theme')); } catch (e) {}
     <section>
       <h3>About</h3>
       <p>In the out loud quiz, your browser turns your speech into text. In Chrome, that usually means your voice is sent to Google while you recite. Sword does not record or keep it.</p>
+      <p>When Sword shows a passage it looked up, it tells API.Bible that the passage was viewed. That report uses random codes, not your name or email.</p>
+    </section>
+    <section id="copyright" tabindex="-1">
+      <h3>Copyright notices</h3>
+      <p>Verses you look up come from <a href="https://api.bible" target="_blank" rel="noopener">API.Bible</a>.</p>
+      <p>Scripture quotations marked NKJV are taken from the New King James Version®, Copyright © 1982, Thomas Nelson. Used by permission. All rights reserved. The NKJV text may not be quoted in any publication made available to the public by a Creative Commons license. The NKJV may not be translated into any other language. Website: <a href="https://www.harpercollins.com" target="_blank" rel="noopener">harpercollins.com</a></p>
+      <p>Scripture quotations marked NLT are taken from the Holy Bible, New Living Translation, Copyright © 2014, Tyndale House Publishers. Used by permission. All rights reserved. The NLT text may not be quoted in any publication made available to the public by a Creative Commons license. The NLT may not be translated into any other language. Website: <a href="https://www.tyndale.com" target="_blank" rel="noopener">tyndale.com</a></p>
+      <p>Scripture quotations marked NIV are taken from The Holy Bible, New International Version® NIV®, Copyright © 1973, 1978, 1984, 2011 by Biblica, Inc.® Used by permission of Biblica, Inc.® All rights reserved worldwide. The NIV text may not be quoted in any publication made available to the public by a Creative Commons license. The NIV may not be translated into any other language. Website: <a href="https://www.biblica.com" target="_blank" rel="noopener">biblica.com</a></p>
     </section>
   </div>
 </dialog>

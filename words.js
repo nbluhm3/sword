@@ -1,6 +1,6 @@
-// Understands Bible references, reads pasted cards, and checks a recitation word by word.
+// Understands Bible references, reads pasted cards, and splits verses up for practice.
 export const VERSIONS = ['NKJV', 'NLT', 'NIV'];
-const BOOKS = 'Genesis,Exodus,Leviticus,Numbers,Deuteronomy,Joshua,Judges,Ruth,1 Samuel,2 Samuel,1 Kings,2 Kings,1 Chronicles,2 Chronicles,Ezra,Nehemiah,Esther,Job,Psalm,Proverbs,Ecclesiastes,Song of Solomon,Isaiah,Jeremiah,Lamentations,Ezekiel,Daniel,Hosea,Joel,Amos,Obadiah,Jonah,Micah,Nahum,Habakkuk,Zephaniah,Haggai,Zechariah,Malachi,Matthew,Mark,Luke,John,Acts,Romans,1 Corinthians,2 Corinthians,Galatians,Ephesians,Philippians,Colossians,1 Thessalonians,2 Thessalonians,1 Timothy,2 Timothy,Titus,Philemon,Hebrews,James,1 Peter,2 Peter,1 John,2 John,3 John,Jude,Revelation'.split(',');
+export const BOOKS = 'Genesis,Exodus,Leviticus,Numbers,Deuteronomy,Joshua,Judges,Ruth,1 Samuel,2 Samuel,1 Kings,2 Kings,1 Chronicles,2 Chronicles,Ezra,Nehemiah,Esther,Job,Psalm,Proverbs,Ecclesiastes,Song of Solomon,Isaiah,Jeremiah,Lamentations,Ezekiel,Daniel,Hosea,Joel,Amos,Obadiah,Jonah,Micah,Nahum,Habakkuk,Zephaniah,Haggai,Zechariah,Malachi,Matthew,Mark,Luke,John,Acts,Romans,1 Corinthians,2 Corinthians,Galatians,Ephesians,Philippians,Colossians,1 Thessalonians,2 Thessalonians,1 Timothy,2 Timothy,Titus,Philemon,Hebrews,James,1 Peter,2 Peter,1 John,2 John,3 John,Jude,Revelation'.split(',');
 const SHORT = { gn: 'Genesis', ex: 'Exodus', lv: 'Leviticus', nm: 'Numbers', dt: 'Deuteronomy', jdg: 'Judges', jgs: 'Judges', ps: 'Psalm', psalms: 'Psalm', pss: 'Psalm', prv: 'Proverbs', pr: 'Proverbs', 'song of songs': 'Song of Solomon', sos: 'Song of Solomon', jer: 'Jeremiah', ezk: 'Ezekiel', dn: 'Daniel', jnh: 'Jonah', mt: 'Matthew', mk: 'Mark', lk: 'Luke', jn: 'John', jhn: 'John', rm: 'Romans', phil: 'Philippians', php: 'Philippians', phlm: 'Philemon', jas: 'James', jm: 'James', jud: 'Jude', rv: 'Revelation', revelations: 'Revelation', '1 jn': '1 John', '2 jn': '2 John', '3 jn': '3 John', '1 pt': '1 Peter', '2 pt': '2 Peter', '1 tm': '1 Timothy', '2 tm': '2 Timothy' };
 
 function findBook(raw) {
@@ -48,63 +48,6 @@ export function spoken(ref) {
   return `${m[1] ? ['First ', 'Second ', 'Third '][m[1] - 1] : ''}${m[2]}, chapter ${m[3]}${verses ? `, ${/^\d+$/.test(verses) ? 'verse' : 'verses'} ${verses}` : ''}`;
 }
 
-/* ---------- Checking a recitation ---------- */
-const NUM = 'zero one two three four five six seven eight nine ten eleven twelve'.split(' ');
-// Words that sound the same. A phone cannot hear which one you meant, so spoken answers accept either.
-const SOUNDS = 'there their theyre|to too two|for four|one won|son sun|sons suns|know no|knew new|by buy bye|hear here|right write rite|holy wholly|whole hole|peace piece|reign rain rein|reigns rains|heir air|pray prey|prays praise|soul sole|souls soles|in inn|be bee|so sew sow|sows sews|your youre|its its|whose whos|would wood|made maid|way weigh|ways weighs|meat meet|see sea|seas sees|son sun|flesh flush|altar alter|sin sinn|vain vein|wait weight|week weak|steal steel|lord lorde|passed past|principal principle|throne thrown|which witch|all awl|bread bred|led lead|sent scent cent|through threw|eye i|not knot|our hour|do due dew|might mite|great grate|hart heart|savior saviour|labor labour|honor honour|yoke yolk|wrath rath|council counsel|profit prophet|profits prophets|raise rays'
-  .split('|').map(g => g.split(' '));
-const SOUND = new Map(SOUNDS.flatMap(g => g.map(w => [w, g[0]])));
-
-export function split(text) {   // [{ show: "loved,", key: "loved" }]
-  return text.replace(/[-–—/]/g, m => m + ' ').split(/\s+/).map(show => {
-    const key = show.toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g, '');
-    return { show, key: /^\d+$/.test(key) && NUM[+key] || key };
-  }).filter(w => w.key);
-}
-
-function table(want, got, aloud) {
-  const k = w => aloud ? SOUND.get(w.key) || w.key : w.key;
-  const d = Array.from({ length: want.length + 1 }, (_, i) => [i]);
-  for (let j = 0; j <= got.length; j++) d[0][j] = j;
-  for (let i = 1; i <= want.length; i++) for (let j = 1; j <= got.length; j++)
-    d[i][j] = Math.min(d[i - 1][j - 1] + (k(want[i - 1]) === k(got[j - 1]) ? 0 : 1), d[i - 1][j] + 1, d[i][j - 1] + 1);
-  return { d, same: (i, j) => k(want[i - 1]) === k(got[j - 1]) };
-}
-
-// Saying the reference first is fine, so it is not counted as extra words
-function dropRef(got, ref) {
-  const r = split(ref.replace(/[:–]/g, ' ')), name = r.filter(w => !/^\d+$/.test(w.key) && !NUM.includes(w.key)), nums = r.length;
-  let i = 0;
-  if (['first', 'second', 'third', 'one', 'two', 'three'].includes(got[0]?.key) && /^\d/.test(ref)) i = 1;
-  for (const w of name) { if (got[i]?.key.replace(/s$/, '') !== w.key.replace(/s$/, '')) return got; i++; }
-  const from = i;
-  while (i < got.length && i < from + nums + 5 && (/^\d+$/.test(got[i].key) || NUM.includes(got[i].key) || ['chapter', 'verse', 'verses', 'through', 'and'].includes(got[i].key))) i++;
-  return i > from && got.slice(from, i).some(w => /^\d+$/.test(w.key) || NUM.includes(w.key)) ? got.slice(i) : got;
-}
-
-// Compares what you said with the verse. Returns pieces in reading order.
-export function check(verse, answer, { aloud = false, ref = '' } = {}) {
-  const want = split(verse), got = dropRef(split(answer), ref), { d, same } = table(want, got, aloud);
-  const pieces = [];
-  let i = want.length, j = got.length;
-  while (i || j) {
-    if (i && j && same(i, j) && d[i][j] === d[i - 1][j - 1]) pieces.push({ kind: 'ok', show: want[--i].show, _: j-- });
-    else if (i && j && d[i][j] === d[i - 1][j - 1] + 1) pieces.push({ kind: 'wrong', show: want[--i].show, said: got[--j].show });
-    else if (i && d[i][j] === d[i - 1][j] + 1) pieces.push({ kind: 'missed', show: want[--i].show });
-    else pieces.push({ kind: 'extra', said: got[--j].show });
-  }
-  pieces.reverse();
-  return { pieces, mistakes: pieces.filter(p => p.kind !== 'ok').length, perfect: want.length > 0 && pieces.every(p => p.kind === 'ok') };
-}
-
-// How far through the verse has the person got? Used for hints and for knowing when they finish.
-export function place(verse, answer, opts = {}) {
-  const want = split(verse), got = dropRef(split(answer), opts.ref || ''), { d } = table(want, got, opts.aloud);
-  let best = 0;
-  for (let i = 1; i <= want.length; i++) if (d[i][got.length] < d[best][got.length]) best = i;
-  return { at: best, total: want.length, next: want.slice(best, best + 3).map(w => w.show).join(' '), got: got.length };
-}
-
 /* ---------- Pieces of a verse, for the practice modes ---------- */
 const WORD = /[\p{L}\p{N}][\p{L}\p{N}'’]*/gu;
 // Splits a verse into words and what sits between them, so it can be put back together exactly
@@ -115,7 +58,6 @@ export function pieces(text) {
   return out;
 }
 export const firstLetters = text => text.replace(WORD, w => [...w][0]);
-export const soundsLike = (a, b) => { const k = w => { const s = split(w)[0]?.key || ''; return SOUND.get(s) || s; }; return k(a) === k(b); };
 
 const SMALL = new Set('a an and are as at be been but by did do does for from had has have he her him his i if in into is it its me my nor not of on or our out shall she so than that the their them then there these they this those through to unto up upon us was we were what when which who whom will with would you your'.split(' '));
 // Picks about a quarter of the words to blank out, choosing ones that carry meaning. Returns their places.

@@ -1,7 +1,10 @@
 // The main app: what you see and what the buttons do.
 import { all, saveVerse, account } from './store.js';
-import { VERSIONS, parseRef, order, readCards, tidy, spoken, check, place, pieces, firstLetters, keyWords, soundsLike } from './words.js';
+import { VERSIONS, parseRef, order, readCards, tidy, spoken, pieces, firstLetters, keyWords } from './words.js';
+import { check, place, soundsLike } from './match.js';
 import { STEPS, known, step, due, practiced, advice, modeFor, dayName } from './progress.js';
+import { lookup, viewed, wantsCheck, overdue, mayRead } from './lookup.js';
+import { THEMES, themesOf, setTag } from './themes.js';
 import * as cloud from './sync.js';
 import * as voice from './voice.js';
 
@@ -37,7 +40,8 @@ const ABOUT = { cards: 'See one side, remember the other.', letters: 'Say each w
 
 /* ---------- Your verses ---------- */
 let verses = [];
-const modeName = d => { const m = modeFor(d, voice.canListen); return m.back ? 'Name the reference' : NAMES[m.kind]; };
+const canRecite = () => voice.canListen && navigator.onLine !== false;
+const modeName = d => { const m = modeFor(d, canRecite()); return m.back ? 'Name the reference' : NAMES[m.kind]; };
 const minutes = list => Math.max(1, Math.round(list.reduce((s, v) => s + 40 + v.data.text.split(/\s+/).length * .8, 0) / 60));
 const byBook = (a, b) => order(a.data.ref) - order(b.data.ref) || a.data.ref.localeCompare(b.data.ref);
 
@@ -134,9 +138,9 @@ document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => go(b.data
 showTab(tabNow());
 
 /* ---------- One verse ---------- */
-let shown;
+let shown, tagsOpen;   // tagsOpen: keeps the theme list open while you use it
 const current = () => verses.find(v => v.id === shown);
-function openVerse(id) { shown = id; drawDetail(); if (!$('detail').open) $('detail').showModal(); $('detail').scrollTop = 0; }
+function openVerse(id) { shown = id; tagsOpen = false; drawDetail(); viewed(current()?.data.src); if (!$('detail').open) $('detail').showModal(); $('detail').scrollTop = 0; }
 function drawDetail() {
   const v = current();
   if (!v) return $('detail').close();
@@ -152,38 +156,93 @@ function drawDetail() {
     try { v.data = { ...current()?.data || v.data, note: note.value.trim() }; await saveVerse(v.id, v.data); saved.textContent = 'Note saved'; verses = verses.map(x => x.id === v.id ? { ...x, data: v.data } : x); syncSoon(); }
     catch { saved.textContent = 'The note could not be saved.'; }
   };
+  const tags = box('');
+  themePicker(tags, () => (current() || v).data, t => patch(v, { themes: t }));
+  tags.querySelector('details').open = !!tagsOpen;
+  tags.addEventListener('toggle', e => { if (tags.isConnected && e.target.isConnected) tagsOpen = e.target.open; }, true);
   $('dettitle').textContent = d.ref;
-  $('detbody').replaceChildren(box('', el('p', d.text, 'verse'), el('p', d.version, 'sub')),
+  $('detbody').replaceChildren(box('', el('p', d.text, 'verse'), el('p', d.version, 'sub'), overdue(d) && el('p', 'Sword hasn’t been able to check this text for changes in over 30 days. Open Sword with internet, signed in, to update it.', 'hint')),
     button(due(d) ? 'Practice now' : 'Practice this verse', 'main wide', () => begin([v])),
-    box('card', head, bar, el('p', `${advice(d)} ${next}`, 'sub')), box('card', label, note, saved));
+    box('card', head, bar, el('p', `${advice(d)} ${next}`, 'sub')), box('card', el('h3', 'Themes'), tags), box('card', label, note, saved), accepted(v), button('Copyright notices', 'link cite'));
+}
+
+/* Every screen with verses links to the copyright notices */
+document.addEventListener('click', e => { if (!e.target.closest('.cite')) return; paint(true); $('panel').showModal(); $('copyright').scrollIntoView(); $('copyright').focus({ preventScroll: true }); });
+
+/* Spellings saved from the out loud quiz */
+function accepted(v) {
+  const list = v.data.also || [];
+  if (!list.length) return '';
+  return box('card', el('h3', 'Also accepted out loud'), ...list.map(a => box('split mid', el('span', `“${a.show}” is “${a.word}”`), button('Remove', '', async () => { await patch(v, { also: list.filter(x => x !== a) }); drawDetail(); }))));
 }
 
 /* ---------- Add or change one verse ---------- */
 const twin = (d, but) => verses.find(v => v.id !== but && v.data.ref === d.ref && v.data.version === d.version);
-const fresh = d => ({ ref: d.ref, version: d.version, text: d.text, created: Date.now(), wait: 0, wins: 0, due: 0, seen: 0, right: 0 });
+const fresh = d => ({ ref: d.ref, version: d.version, text: d.text, created: Date.now(), wait: 0, wins: 0, due: 0, seen: 0, right: 0, ...(d.src && { src: d.src }) });
 const favorite = () => VERSIONS.find(v => v === memory('version')) || 'NKJV';
+/* The themes on a verse. Tap one to take it off, or open the list to add more */
+function themePicker(holder, get, change) {
+  const pick = (name, on) => { const b = button(name, '', () => { change(setTag(get().themes, name, !on)); themePicker(holder, get, change); }); b.setAttribute('aria-pressed', on); return b; };
+  const on = themesOf(get()), more = el('details'); more.open = !!holder.querySelector('details')?.open;
+  more.append(el('summary', 'Add a theme'), box('row', ...THEMES.filter(n => !on.includes(n)).map(n => pick(n, false))));
+  holder.replaceChildren(on.length ? box('row', ...on.map(n => pick(n, true))) : el('p', 'No themes yet.', 'hint'), on.length ? el('p', 'Tap a theme to take it off.', 'hint') : '', more);
+}
 /* Builds the form used by the Add tab and by Edit */
 function verseForm(holder, v, after) {
   const id = v ? 'edit' : 'add', form = el('form', '', 'stack'), field = (tag, name, label) => { const l = el('label', label), i = el(tag); l.htmlFor = i.id = `${id}-${name}`; i.autocomplete = 'off'; return [box('', l, i), i]; };
   const [refBox, ref] = field('input', 'ref', 'Reference'), [textBox, text] = field('textarea', 'text', 'Passage');
   const trouble = el('p', '', 'error'), link = el('a', 'Compare on Bible Gateway'), hint = el('p', 'Practice checks every word against this, so it needs to be exact. ', 'hint');
-  const versions = box('row'), group = el('fieldset'); group.append(el('legend', 'Translation'), versions);
+  const versions = box('row'), group = el('fieldset'), told = el('p', '', 'hint'), themed = el('fieldset'), tags = box('');
+  group.append(el('legend', 'Translation'), versions); themed.append(el('legend', 'Themes'), tags); told.setAttribute('role', 'status');
   ref.placeholder = 'John 3:16'; ref.value = v?.data.ref || ''; text.rows = 6; text.value = v?.data.text || '';
   link.target = '_blank'; link.rel = 'noopener'; hint.append(link); textBox.append(hint); trouble.setAttribute('role', 'alert'); trouble.hidden = true;
-  const version = choices(versions, versionOptions, v?.data.version || favorite(), () => lookup());
-  const lookup = () => { const r = parseRef(ref.value); link.hidden = !r; if (r) link.href = `https://www.biblegateway.com/passage/?search=${encodeURIComponent(r.ref.replace(/–/g, '-'))}&version=${version.get()}`; };
-  ref.oninput = () => { const r = parseRef(ref.value); if (r?.version) version.set(r.version); lookup(); };
+  let got = v?.data.src ? { ref: v.data.ref, version: v.data.version, text: v.data.text, src: v.data.src } : null;   // what was looked up, if anything
+  let asked = 0, busy = false, themes = v?.data.themes;
+  const untouched = () => !!got && text.value === got.text;
+  const retheme = () => { themed.hidden = !text.value.trim(); if (!themed.hidden) themePicker(tags, () => ({ text: text.value, themes }), t => themes = t); };
+  const version = choices(versions, versionOptions, v?.data.version || favorite(), () => { linkUp(); if (busy || untouched()) search(); });
+  const linkUp = () => { const r = parseRef(ref.value); link.hidden = !r; if (r) link.href = `https://www.biblegateway.com/passage/?search=${encodeURIComponent(r.ref.replace(/–/g, '-'))}&version=${version.get()}`; };
+  const tell = (m, bad) => { told.textContent = m; told.className = bad ? 'error' : 'hint'; told.hidden = !m; };
   const complain = m => { trouble.textContent = m; trouble.hidden = !m; return !!m; };
+  const find = button('Find the verse', 'wide', () => search());
+  const waiting = on => { busy = on; find.disabled = on; };
+  async function search() {
+    const r = parseRef(ref.value), me = ++asked, inVersion = version.get();
+    complain('');
+    if (!r) { waiting(false); return tell('Type a reference first, like John 3:16.', true); }
+    waiting(true); tell('Looking it up…');
+    try {
+      const f = await lookup(r.ref, inVersion);
+      if (me !== asked) return;
+      const before = text.value, mine = before.trim() && !untouched() && tidy(before) !== f.text;
+      got = { ref: r.ref, version: inVersion, ...f }; text.value = f.text; retheme(); viewed(f.src);
+      tell(`${r.ref} from the ${inVersion}. Check it before you save.`);
+      if (mine) toast('Your passage was replaced', () => { text.value = before; got = null; tell(''); retheme(); });
+    } catch (e) {
+      if (me !== asked) return;
+      if (untouched() && got.version !== inVersion) { text.value = ''; got = null; retheme(); }   // it belonged to the other translation
+      tell(`${e.message} You can also type the passage yourself.`, true);
+    }
+    waiting(false);
+  }
+  ref.oninput = () => {
+    const r = parseRef(ref.value); if (r?.version) version.set(r.version); linkUp();
+    if (busy) { asked++; waiting(false); tell(''); }
+    if (untouched() && (r?.ref !== got.ref || version.get() !== got.version)) { text.value = ''; got = null; tell(''); retheme(); }
+  };
+  text.oninput = retheme;
   form.onsubmit = async e => {
     e.preventDefault();
-    const d = { ref: parseRef(ref.value)?.ref || tidy(ref.value), version: version.get(), text: tidy(text.value) }, key = v?.id || crypto.randomUUID();
+    if (busy) return;
+    if (!text.value.trim() && parseRef(ref.value)) return search();   // pressing Enter after the reference
+    const same = untouched(), d = { ref: parseRef(ref.value)?.ref || tidy(ref.value), version: version.get(), text: same ? got.text : tidy(text.value), src: same ? got.src : undefined, themes }, key = v?.id || crypto.randomUUID();
     if (complain(!d.ref || !d.text ? 'Fill in the reference and the passage.' : twin(d, v?.id) ? `You already have ${d.ref} in the ${d.version}.` : '')) return;
-    try { await saveVerse(key, { ...(v?.data || fresh(d)), ...d }); }
+    try { await saveVerse(key, { ...(v ? verses.find(x => x.id === key)?.data || v.data : fresh(d)), ...d }); }
     catch { return complain('This verse could not be saved. Your device may be out of space.'); }
     await refresh(); syncSoon(); toast(`${d.ref} saved`); after(key);
   };
   const submit = el('button', v ? 'Save changes' : 'Add to my verses', 'main wide');
-  form.append(trouble, refBox, group, textBox, submit); lookup(); holder.replaceChildren(form);
+  form.append(trouble, refBox, group, box('', find, told), textBox, themed, submit); linkUp(); tell(''); retheme(); holder.replaceChildren(form);
 }
 const blankAdd = () => verseForm($('addform'), null, id => { blankAdd(); openVerse(id); });
 blankAdd();
@@ -194,11 +253,14 @@ $('delete').onclick = async () => {
 };
 
 /* ---------- Add many, from pasted text ---------- */
-let found = [];
+let found = [], filling = 0;
 const manyVersion = choices($('manyversion'), versionOptions, favorite(), () => preview());
 $('addmany').onclick = () => { $('paste').value = ''; preview(); $('many').showModal(); };
+$('many').addEventListener('close', () => filling++);
 $('paste').oninput = () => preview();
+const missing = () => found.filter(c => !c.text.trim() && parseRef(c.ref));
 function preview() {
+  filling++; $('fill').disabled = false; $('filled').textContent = '';
   const { cards, loose } = readCards($('paste').value, manyVersion.get());
   if (loose) cards.unshift({ ref: '', version: manyVersion.get(), text: loose });
   found = cards;
@@ -206,23 +268,44 @@ function preview() {
     const item = box('item'), ref = el('input'), text = el('textarea'), note = el('p', '', 'hint'), row = box('row');
     ref.value = c.ref; ref.placeholder = 'Reference'; ref.setAttribute('aria-label', `Reference for card ${i + 1}`);
     text.value = c.text; text.rows = 4; text.placeholder = 'Passage'; text.setAttribute('aria-label', `Passage for card ${i + 1}`);
-    const tell = c.tell = () => { note.textContent = !c.ref.trim() ? 'Add the reference for this one.' : !c.text.trim() ? 'The passage is missing.' : twin({ ...c, ref: parseRef(c.ref)?.ref || c.ref }) ? 'You already have this one, so it will be skipped.' : ''; count(); };
-    ref.oninput = () => { c.ref = ref.value; tell(); }; text.oninput = () => { c.text = text.value; tell(); };
-    choices(row, versionOptions, c.version, v => { c.version = v; tell(); });
+    const tell = c.tell = () => { note.textContent = c.problem || (!c.ref.trim() ? 'Add the reference for this one.' : !c.text.trim() ? 'The passage is missing.' : twin({ ...c, ref: parseRef(c.ref)?.ref || c.ref }) ? 'You already have this one, so it will be skipped.' : ''); count(); };
+    // A looked-up passage belongs to its reference and translation, so changing either one clears it
+    const changed = () => { c.problem = ''; if (c.src) { c.src = null; c.text = text.value = ''; } tell(); };
+    c.put = f => { c.text = text.value = f.text; c.src = f.src; c.problem = ''; viewed(f.src); tell(); };
+    ref.oninput = () => { c.ref = ref.value; changed(); }; text.oninput = () => { c.text = text.value; c.src = null; c.problem = ''; tell(); };
+    choices(row, versionOptions, c.version, v => { c.version = v; changed(); });
     item.append(ref, row, text, note, button('Leave this one out', 'link', () => { found.splice(found.indexOf(c), 1); item.remove(); count(); }));
     return item;
   }));
   found.forEach(c => c.tell()); count();
 }
+/* Looks up every card that has a reference but no passage, one at a time */
+$('fill').onclick = async () => {
+  const me = ++filling, list = missing(); let done = 0, bad = 0;
+  $('fill').disabled = true;
+  for (const c of list) {
+    $('filled').textContent = `Looking up ${done + bad + 1} of ${list.length}…`;
+    const ref = c.ref, version = c.version, still = () => found.includes(c) && c.ref === ref && c.version === version && !c.text.trim();
+    if (!still()) continue;
+    try { const f = await lookup(parseRef(ref).ref, version); if (me !== filling) return; if (still()) { c.put(f); done++; } }
+    catch (e) {
+      if (me !== filling) return;
+      if (e.code !== 'notfound') { $('fill').disabled = false; $('filled').textContent = `${e.message}${done ? ` ${plural(done, 'passage')} filled in so far.` : ''}`; return; }
+      bad++; if (still()) { c.problem = e.message; c.tell(); }
+    }
+  }
+  $('fill').disabled = false; $('filled').textContent = `${plural(done, 'passage')} filled in.${bad ? ` ${bad} not found.` : ''}`;
+};
 function usable() {
   const seen = new Set();
-  return found.map(c => ({ ref: parseRef(c.ref)?.ref || tidy(c.ref), version: c.version, text: tidy(c.text) }))
+  return found.map(c => ({ ref: parseRef(c.ref)?.ref || tidy(c.ref), version: c.version, text: c.src ? c.text : tidy(c.text), src: c.src }))
     .filter(c => c.ref && c.text && !twin(c) && !seen.has(c.ref + c.version) && seen.add(c.ref + c.version));
 }
 function count() {
-  const n = usable().length;
+  const n = usable().length, empty = missing().length;
   $('savemany').disabled = !n; $('savemany').textContent = n ? `Add ${n}` : 'Add';
   $('found').textContent = found.length ? `Found ${plural(found.length, 'card')}. Check that every word is right.` : '';
+  $('fill').hidden = !empty; $('fill').textContent = `Look up ${plural(empty, 'missing passage')}`;
 }
 $('savemany').onclick = async () => {
   const cards = usable();
@@ -232,10 +315,12 @@ $('savemany').onclick = async () => {
 
 /* ---------- Practice ---------- */
 let turn = 0;   // changes whenever practice moves on or stops, so old steps know to give up
-$('quiz').addEventListener('close', () => { turn++; voice.hush(); refresh(); syncSoon(); });
+$('quiz').addEventListener('close', () => {
+  if ($('quiz').open) return;   // the browser can report a close late, after practice was opened again
+  turn++; voice.hush(); refresh(); syncSoon(); });
 const show = (...kids) => { $('stage').replaceChildren(...kids.filter(Boolean)); $('quiz').scrollTop = 0; };
 const heading = (text, count = '') => { $('qtitle').textContent = text; $('progress').textContent = count; $('modes').hidden = true; };
-const openQuiz = () => { if (!$('quiz').open) $('quiz').showModal(); };
+const openQuiz = () => { if ($('quiz').open) return; turn++; voice.hush(); $('quiz').showModal(); };
 const usableModes = () => Object.keys(NAMES).filter(k => k !== 'voice' || voice.canListen);
 const newGame = (queue, kind, back) => ({ kind, back, queue, right: 0, done: 0, missed: [], reached: [], keepGoing: memory('going') === 'yes' });
 
@@ -262,7 +347,7 @@ function setup(kind) {
   const howMany = choices(many, [['5', '5'], ['10', '10'], ['20', '20'], ['0', 'No limit']], '10', tell);
   const group = (name, row) => { const f = el('fieldset'); f.append(el('legend', name), row); return f; };
   if (kind === 'cards') { const row = box('row'); way = choices(row, [['front', 'Reference'], ['back', 'Passage']], 'front'); extra = group('Side to show first', row); }
-  if (kind === 'voice') extra = box('stack', el('p', 'You’ll hear a reference, then recite the passage. Say “hint” if you’re stuck, or “I’m done” when you finish.'), el('p', 'Needs internet. Your browser may send your voice to Google to turn it into text.', 'hint'));
+  if (kind === 'voice') extra = box('stack', el('p', 'You’ll hear a reference, then recite the passage. Say “hint” if you’re stuck, and press Done or say “I’m done” when you finish.'), el('p', 'Needs internet.', 'hint'));
   tell();
   show(group('Which verses', which), group('How many', many), extra, start);
   openQuiz();
@@ -283,7 +368,7 @@ const SCREENS = { cards: showCard, letters: showLetters, fade: showFade, blanks:
 function play(game) {
   const me = ++turn, v = game.queue[game.done];
   if (!v) return finish(game);
-  const auto = game.kind === 'auto' ? modeFor(v.data, voice.canListen) : game, kind = auto.kind, back = kind === 'cards' && !!auto.back;
+  const auto = game.kind === 'auto' ? modeFor(v.data, canRecite()) : game, kind = auto.kind, back = kind === 'cards' && !!auto.back;
   heading(`${game.done + 1} of ${game.queue.length}`);
   const next = async good => {
     if (me !== turn) return;
@@ -296,7 +381,7 @@ function play(game) {
   $('modes').replaceChildren(...usableModes().map(k => { const b = button(NAMES[k], '', () => { if (k === kind) return; voice.hush(); if ($('stage').querySelector('.verdict.no')) game.helped = v.id; game.kind = k; game.back = false; play(game); }); b.setAttribute('aria-pressed', k === kind); return b; }));
   const picked = $('modes').querySelector('[aria-pressed=true]');
   $('modes').scrollLeft = picked.offsetLeft - ($('modes').clientWidth - picked.offsetWidth) / 2;
-  SCREENS[kind](game, v, next, () => me === turn, back);
+  SCREENS[kind](game, v, next, () => me === turn, back); viewed(v.data.src);
   if (v.data.note) { const why = el('p', '', 'why'); why.append(el('b', 'Why it matters to me: '), v.data.note); $('stage').prepend(why); }
 }
 function finish(game) {
@@ -404,11 +489,12 @@ function result(v, r, helped) {
   for (const w of r.pieces) {
     if (w.kind === 'extra') p.append(el('span', w.said, 'w-extra'), ' ');
     else if (w.kind === 'ok') p.append(w.show + ' ');
-    else { p.append(el('span', w.show, 'w-' + w.kind), ' '); if (w.said) p.append(el('span', `(you said “${w.said}”)`, 'w-said'), ' '); }
+    else { p.append(el('span', w.show, 'w-' + w.kind), ' '); if (w.kind === 'wrong') p.append(el('span', `(you said “${w.said}”)`, 'w-said'), ' '); }
   }
-  const e = el('p', r.perfect ? helped ? 'Right, with some help' : 'Word perfect!' : `${plural(r.mistakes, 'word')} to fix`, 'verdict ' + (r.perfect ? 'yes' : 'no'));
+  const e = el('p', r.perfect ? helped ? 'Right, with some help' : 'Word perfect!' : r.right / r.total >= .8 ? 'Almost there' : 'Keep at it', 'verdict ' + (r.perfect ? 'yes' : 'no'));
   e.setAttribute('role', 'status');
-  return [title(v), e, p, !r.perfect && el('p', 'Underlined words were missed or different. Crossed-out words aren’t in the verse.', 'hint')];
+  const points = el('p', `${r.right} of ${plural(r.total, 'word')} right${r.extra ? `, ${plural(r.extra, 'extra word')}` : ''}`, 'sub');
+  return [title(v), box('', e, points), p, !r.perfect && el('p', 'Underlined words were missed or different. Crossed-out words aren’t in the verse.', 'hint')];
 }
 
 /* Typing */
@@ -427,44 +513,63 @@ function showType(game, v, next) {
 /* What to say when listening doesn't work */
 const trouble = e => ({ 'not-allowed': 'Sword isn’t allowed to use the microphone. Allow it in Chrome’s settings for this site, then try again.', 'service-not-allowed': 'Voice typing is turned off on this device.', 'audio-capture': 'No microphone was found.', network: 'Listening needs internet, and it couldn’t connect.' })[e.message] || 'Listening stopped unexpectedly.';
 
+/* Saves a change to one verse without touching its progress */
+async function patch(v, change) {
+  v.data = { ...verses.find(x => x.id === v.id)?.data || v.data, ...change };
+  verses = verses.map(x => x.id === v.id ? { ...x, data: v.data } : x);
+  try { await saveVerse(v.id, v.data); syncSoon(); } catch { toast('That could not be saved.'); }
+}
+
 /* Out loud */
+const MIC = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg>';
 async function showVoice(game, v, next, current) {
-  const d = v.data, opts = { aloud: true, ref: d.ref }, line = el('p', 'Listen for the reference', 'state-line'), live = el('p', '', 'live'), hint = el('p', '', 'hint center');
-  line.setAttribute('role', 'status');
-  let helped = game.helped === v.id, ear;
-  const done = button('I’m done', 'main', () => ear?.done()), help = button('Give me a hint', '', () => ear?.hint());
+  const d = v.data, opts = () => ({ aloud: true, ref: d.ref, also: v.data.also || [] });
+  const line = el('p', 'Listen for the reference', 'state-line'), hint = el('p', '', 'hint center'), badge = box('mic');
+  badge.innerHTML = MIC; line.setAttribute('role', 'status'); hint.setAttribute('role', 'status');
+  let helped = game.helped === v.id, ear, flash;
+  const done = button('Done', 'main', () => { mic(false); line.textContent = 'Checking'; ear?.done(); }), help = button('Give me a hint', '', () => ear?.hint());
+  const mic = on => { badge.classList.toggle('on', on); line.textContent = on ? 'Listening. Recite the passage.' : 'One moment'; done.disabled = help.disabled = !on; };
   done.disabled = help.disabled = true;
-  show(title(v), line, live, hint, box('two', help, done), button('Skip this one', 'link', () => next(null)));
-  const mic = on => { line.classList.toggle('on', on); line.textContent = on ? 'Listening. Recite the passage.' : 'One moment'; done.disabled = help.disabled = !on; };
+  show(title(v), box('listening', badge, line, el('p', 'Take your time. Your words stay hidden until you finish.', 'hint center'), hint), box('two', help, done), button('Skip this one', 'link', () => next(null)));
+  const failed = e => show(title(v), el('p', trouble(e), 'error'), button('Try again', 'main wide', () => play(game)), button('Type it instead', 'wide', () => { game.kind = 'type'; play(game); }), button('Use note cards instead', 'wide', () => { game.kind = 'cards'; play(game); }));
+  if (navigator.onLine === false) return failed({ message: 'network' });
   await voice.say(spoken(d.ref));
   if (!current()) return;
   mic(true);
   ear = voice.listen({
-    onWords: t => { if (current()) live.textContent = t; },
-    finished: t => { const p = place(d.text, t, opts); return p.at === p.total && p.got >= p.total * .85; },
+    // The microphone brightens when it hears you, without showing the words
+    onWords: () => { if (!current()) return; badge.classList.add('heard'); clearTimeout(flash); flash = setTimeout(() => badge.classList.remove('heard'), 500); },
+    finished: t => { const p = place(d.text, t, opts()); return p.at === p.total && p.got >= p.total * .85; },
     onHint: async so => {
       if (!current()) return;
       helped = true; mic(false);
-      const p = place(d.text, so, opts); hint.textContent = p.next ? `Next words: ${p.next}` : 'That’s the whole verse.';
-      await voice.say(p.next || 'That is the whole verse.'); if (current()) mic(true);
+      const p = place(d.text, so, opts()); hint.textContent = p.next ? `Next words: ${p.next}` : 'That’s the whole verse.';
+      if (!p.next || mayRead(d)) await voice.say(p.next || 'That is the whole verse.'); if (current()) mic(true);
     }
   });
   let said;
-  try { said = await ear.result; } catch (e) {
-    if (!current()) return;
-    const why = trouble(e);
-    return show(title(v), el('p', why, 'error'), button('Try again', 'main wide', () => play(game)), button('Type it instead', 'wide', () => { game.kind = 'type'; play(game); }), button('Use note cards instead', 'wide', () => { game.kind = 'cards'; play(game); }));
-  }
+  try { said = await ear.result; } catch (e) { if (current()) failed(e); return; }
   if (said === null || !current()) return;
   if (!said) return show(title(v), el('p', 'I didn’t hear anything.', 'verdict'), button('Try again', 'main wide', () => play(game)), button('Skip this one', 'wide', () => next(null)));
-  const r = check(d.text, said, opts), good = r.perfect && !helped;
-  show(...result(v, r, helped), button('Next', 'main wide', () => next(good)),
-    !good && !helped && button('It misheard me. Count it anyway', 'wide', () => next(true)),
-    !r.perfect && button('Try this one again', 'wide', () => { voice.hush(); game.helped = v.id; play(game); }));
-  await voice.say(r.perfect ? helped ? 'That’s right, with some help.' : 'Word perfect!' : `Not quite. Here is the verse. ${d.text}`);
-  if (!current() || !(r.perfect || game.keepGoing)) return;
-  await new Promise(go => setTimeout(go, r.perfect ? 700 : 2500));
-  next(good);
+
+  let r, good, touched = false;
+  const judge = () => {
+    r = check(d.text, said, opts()); good = r.perfect && !helped;
+    const heard = r.pieces.filter(p => p.misheard).slice(0, 5).map(p => button(`“${p.misheard.show}” is “${p.misheard.word}”`, '', async () => {
+      touched = true; voice.hush(); await patch(v, { also: [...(v.data.also || []), p.misheard].slice(-30) }); if (current()) judge();
+    }));
+    const fix = el('details'); fix.append(el('summary', 'Did it mishear a word?'), el('p', 'If you said it right, choose it below. Sword will accept it for this verse from now on.', 'hint'), box('row', ...heard));
+    const again = button('Try again', '', () => { voice.hush(); game.helped = v.id; play(game); }), on = button('Next', 'main', () => next(good));
+    show(...result(v, r, helped), r.perfect ? box('', on) : box('two', again, on), heard.length && fix,
+      !good && !helped && button('Count it anyway', 'wide', () => next(true)));
+    if (r.perfect) on.classList.add('wide');
+  };
+  judge();
+  $('stage').addEventListener('pointerdown', () => touched = true, { once: true });
+  await voice.say(r.perfect ? helped ? 'That’s right, with some help.' : 'Word perfect!' : mayRead(d) ? `Not quite. Here is the verse. ${d.text}` : 'Not quite. Look at the words you missed.');
+  if (!current() || touched || !(r.perfect || game.keepGoing)) return;
+  await new Promise(go => setTimeout(go, r.perfect ? 1200 : mayRead(d) ? 2500 : 3000 + r.total * 300));   // time to read it yourself
+  if (!touched) next(good);
 }
 
 /* ---------- Syncing, settings and backup ---------- */
@@ -473,8 +578,27 @@ const syncSoon = () => { clearTimeout(syncTimer); syncTimer = setTimeout(syncNow
 async function syncNow() {
   paint();
   if (!account()) return;
-  try { await cloud.sync(); syncState('Synced.'); if (!$('quiz').open) await refresh(); }
+  try { await cloud.sync(); syncState('Synced.'); if (!$('quiz').open) await refresh(); recheck(); }
   catch (e) { syncState(navigator.onLine === false ? 'You’re offline. Changes are saved here and will sync later.' : `Not synced yet, but everything is saved on this device. (${e.message})`); paint(true); }
+}
+/* Checks looked-up text for changes, as API.Bible requires. Your progress stays the same */
+let checking; const checked = new Set();
+async function recheck() {
+  if (checking) return;
+  checking = true; let n = 0;
+  const inUse = () => $('quiz').open || $('editor').open;
+  try {
+    for (const { id, data } of verses.filter(v => wantsCheck(v.data) && !checked.has(v.id))) {
+      if (inUse()) break;
+      let f;
+      try { f = await lookup(data.ref, data.version); } catch (e) { if (e.code !== 'notfound') break; checked.add(id); continue; }
+      const now = verses.find(v => v.id === id)?.data;
+      if (inUse()) break;
+      if (!now?.src || now.ref !== data.ref || now.version !== data.version || now.text !== data.text) continue;
+      verses = verses.map(v => v.id === id ? { ...v, data: { ...now, ...f } } : v); await saveVerse(id, { ...now, ...f }); n++;
+    }
+  } catch {} finally { checking = false; }
+  if (n) { await refresh(); syncSoon(); }
 }
 const syncState = text => document.querySelectorAll('.syncstate').forEach(e => e.textContent = text);
 function paint(keepState) {
@@ -506,7 +630,7 @@ $('file').onchange = async () => {
     let n = 0;
     for (const d of data.verses) if (d.ref && d.text && !twin(d)) {
       const num = k => Number(d[k]) || 0;
-      await saveVerse(crypto.randomUUID(), { ref: String(d.ref), version: String(d.version || ''), text: String(d.text), note: String(d.note || ''), created: num('created') || Date.now(), ...(d.wait === undefined ? { box: num('box') } : { wait: num('wait'), wins: num('wins'), winDay: String(d.winDay || ''), mem: d.mem === true, days: Array.isArray(d.days) ? d.days.map(String).slice(-10) : [] }), due: num('due'), seen: num('seen'), right: num('right') }); n++;
+      await saveVerse(crypto.randomUUID(), { ref: String(d.ref), version: String(d.version || ''), text: String(d.text), note: String(d.note || ''), also: Array.isArray(d.also) ? d.also.slice(-30).map(a => ({ want: String(a?.want), heard: String(a?.heard), show: String(a?.show), word: String(a?.word) })) : [], ...(d.src && { src: { at: Number(d.src.at) || 0, fums: Array.isArray(d.src.fums) ? d.src.fums.map(String).slice(0, 5) : [] } }), ...(d.themes && { themes: { add: THEMES.filter(t => d.themes.add?.includes?.(t)), drop: THEMES.filter(t => d.themes.drop?.includes?.(t)) } }), created: num('created') || Date.now(), ...(d.wait === undefined ? { box: num('box') } : { wait: num('wait'), wins: num('wins'), winDay: String(d.winDay || ''), mem: d.mem === true, days: Array.isArray(d.days) ? d.days.map(String).slice(-10) : [] }), due: num('due'), seen: num('seen'), right: num('right') }); n++;
     }
     await refresh(); syncSoon(); toast(`${plural(n, 'verse')} added`);
   } catch { toast('That file isn’t a Sword backup.'); }

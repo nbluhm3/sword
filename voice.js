@@ -36,13 +36,14 @@ export function hear() {
   });
 }
 
-// Listens until you finish, go quiet, or press Done.
+// Listens until you press Done or reach the end of the verse. Pauses are fine: it quietly starts listening again.
 // onWords(text) is called as you speak. finished(text) says whether the verse is complete.
 export function listen({ onWords, finished, onHint }) {
   let said = '', now = '', stop = false, cancelled = false, rec, settle;
   const text = () => (said + ' ' + now).trim();
-  const end = () => { stop = true; try { rec?.stop(); } catch {} };
-  const control = current = { done: end, cancel() { cancelled = true; stop = true; try { rec?.abort(); } catch {} }, hint: () => { control.wantsHint = true; try { rec?.stop(); } catch {} } };
+  const halt = () => { const ending = rec; try { ending?.stop(); } catch {} setTimeout(() => ending?.onend?.(), 3000); };   // some phones never say they stopped
+  const end = () => { stop = true; halt(); };
+  const control = current = { done: end, cancel() { cancelled = true; stop = true; try { rec?.abort(); } catch {} }, hint: () => { control.wantsHint = true; halt(); } };
   const once = () => new Promise((done, fail) => {
     rec = new Listener(); rec.lang = 'en-US'; rec.interimResults = true; rec.continuous = false;
     let problem;
@@ -55,18 +56,22 @@ export function listen({ onWords, finished, onHint }) {
       if (finished(text())) settle = setTimeout(end, 900);
     };
     rec.onerror = e => { if (!['no-speech', 'aborted'].includes(e.error)) problem = e.error; };
-    rec.onend = () => { clearTimeout(settle); const heard = !!now.trim(); said = text(); now = ''; problem ? fail(new Error(problem)) : done(heard); };
+    rec.onend = () => { rec.onend = rec.onresult = null; clearTimeout(settle); const heard = !!now.trim(); said = text(); now = ''; problem ? fail(new Error(problem)) : done(heard); };
     try { rec.start(); } catch (e) { fail(e); }
   });
   control.result = (async () => {
-    let quiet = 0;
+    let last = Date.now(), lock;   // lock keeps the screen on
+    navigator.wakeLock?.request('screen').then(l => stop ? l.release() : lock = l).catch(() => {});
+    try {
     while (!stop) {
       const began = Date.now(), heard = await once();
-      if (control.wantsHint && !stop) { control.wantsHint = false; quiet = 0; await onHint(said); continue; }
-      quiet = heard ? 0 : quiet + 1;
-      if (quiet >= 2 && said || quiet >= 3) break;
+      if (control.wantsHint && !stop) { control.wantsHint = false; await onHint(said); last = Date.now(); continue; }
+      if (heard && finished(said)) break;   // the phone stopped by itself, right after the last word
+      if (heard) last = Date.now();
+      if (Date.now() - last > 60000) break;   // a whole minute of silence
       if (Date.now() - began < 400) await wait(400);
     }
+    } finally { stop = true; lock?.release().catch(() => {}); }
     return cancelled ? null : said;
   })().finally(() => { if (current === control) current = null; });
   return control;

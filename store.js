@@ -23,10 +23,17 @@ async function run(mode, work, name = who()) {
 export const get = (id, name) => run('readonly', s => s.get(id), name);
 export const all = name => run('readonly', s => s.getAll(), name);
 export const put = (v, name) => run('readwrite', s => s.put(v), name);
+// Saves only if the verse hasn't changed since it was read. Says whether it saved.
+export async function putIf(v, was, name) {
+  let ok = false;
+  await run('readwrite', s => { const r = s.get(v.id); r.onsuccess = () => { if (r.result?.updated === was) { ok = true; s.put(v); } }; return r; }, name);
+  return ok;
+}
 
 // One saved verse: { id, data, updated, base, dirty, deleted }
 // "dirty" means it has changes that are not synced yet. "base" is the version last seen on the server.
-// data: { ref, version, text, created, box, due, seen, right }
+// data: { ref, version, text, note, created, due, seen, right, and its progress (see progress.js) }
+//   src: only for text from API.Bible. themes: only the ones you changed. also: words accepted out loud
 export async function saveVerse(id, data, deleted = false) {
   const old = await get(id);
   const rec = { id, data, deleted, dirty: true, base: old?.base, updated: Math.max(Date.now(), (old?.updated || 0) + 1) };

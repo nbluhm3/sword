@@ -1,6 +1,6 @@
 # Sword: setup
 
-Sword uses two free accounts. GitHub shows the app at a web address. Supabase keeps your verses matching between devices. Websites move their buttons around, so if a name is slightly different, look for the closest match.
+Sword uses three free accounts. GitHub shows the app at a web address. Supabase keeps your verses matching between devices. API.Bible supplies the words when you look up a verse. Websites move their buttons around, so if a name is slightly different, look for the closest match.
 
 ## 1. Set up the storage (Supabase)
 
@@ -10,14 +10,26 @@ Sword uses two free accounts. GitHub shows the app at a web address. Supabase ke
 4. In **Authentication**, find **Sign In / Providers** and turn off **Allow new users to sign up**.
 5. Find the **Project URL** (press **Connect** at the top) and the **Publishable key** (**Project Settings**, then **API Keys**). Put them between the quotes in `config.js` and save. **Never use a key marked secret or service_role.**
 
-## 2. Put the app online (GitHub)
+## 2. Set up verse lookup (API.Bible)
+
+You can skip this and type passages yourself. One API.Bible account covers both of you.
+
+1. At https://api.bible/sign-up, make a free account on the **Starter** plan. Say that the app is **non-commercial**: a private Bible memory app for two people.
+2. In its dashboard, open **Plan**, **Edit Plan**, **Edit Bible Licenses**, and choose **NKJV**, **NLT** and **NIV**. The free plan allows three.
+3. Copy your **API key** from the dashboard. Treat it like a password: don't put it in any of these files or on GitHub.
+4. In Supabase, open **Edge Functions**, then **Secrets**. For **Key** enter `API_BIBLE_KEY`, for **Value** paste your key, and press **Save**.
+5. Still in **Edge Functions**, press **Deploy a new function**, then **Via Editor**. Delete the example code and paste in everything from `bible-function.js`.
+6. Name the function exactly `bible`, and press **Deploy function**.
+7. In Sword, sign in, open **Add**, type `John 3:16`, and press **Find the verse**.
+
+## 3. Put the app online (GitHub)
 
 1. At https://github.com, make a **New repository** called `sword`. Choose **Public**. Your verses are not in it.
 2. Press **uploading an existing file**, drag in every file from this folder, and press **Commit changes**.
 3. Open **Settings**, then **Pages**. Under **Branch** choose `main`, then **Save**.
 4. After a few minutes, that page shows the app's address.
 
-## 3. Use it on each phone and computer
+## 4. Use it on each phone and computer
 
 1. Open the address in Chrome.
 2. On a phone: the three-dot menu, then **Add to Home screen** or **Install app**.
@@ -26,9 +38,11 @@ Sword uses two free accounts. GitHub shows the app at a web address. Supabase ke
 
 ## Good to know
 
-- **Word perfect.** Capital letters and punctuation don't count. In the voice quiz, words that sound the same ("their" and "there") both count as right.
+- **Word perfect.** Capital letters and punctuation don't count. Out loud, words that sound the same ("their" and "there"), "don't" and "do not", and close spellings of Bible names count as right. If it keeps mishearing a word in one verse, open **Did it mishear a word?** after reciting.
 - **When verses come back.** Each good review makes the next wait longer: 1, 2, 4, 7, 14, then 30 days. A miss brings the verse back the next day. One correct recall makes it Familiar. Three on different days, with the last after a week's wait or more, makes it Memorized. First letters, fade out and blanks move the review along but don't count as recalling it.
-- **Internet.** Practice works without it, except **Out loud**, **Say the word** and syncing.
-- **Privacy.** Each person sees only their own verses in the app. Whoever owns the Supabase project can see everything in its dashboard. In the voice quiz, Chrome usually sends your voice to Google to turn it into text.
+- **Internet.** Practice works without it, except **Out loud**, **Say the word**, **Find the verse** and syncing.
+- **Looked-up verses.** API.Bible requires saved text to be checked for changes at least every 30 days. Sword does this by itself when you open it signed in, with internet. If you change the words by hand, the verse becomes your own typed text and isn't checked again. Out loud reads the NLT back to you, but only shows NKJV and NIV passages, because API.Bible doesn't allow those to be read aloud.
+- **Themes.** Sword suggests them from the words in a verse. To change the suggestions, edit the word lists in `themes.js`.
+- **Privacy.** Each person sees only their own verses in the app. Whoever owns the Supabase project can see everything in its dashboard. In the voice quiz, Chrome usually sends your voice to Google to turn it into text. When a looked-up passage is shown, Sword tells API.Bible it was viewed, using random codes and not your name or email.
 - **Pausing.** Supabase pauses free projects after about a week with little use. Verses stay on your device. Sign in to Supabase and press **Resume project** to sync again.
 - **Backups.** Now and then, press **Download a backup** in Settings.
