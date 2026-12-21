@@ -5,7 +5,8 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
 let current;   // the listening in progress, if any
 
 let speaking = 0;   // each new sentence, or hush(), makes older ones stop
-export async function say(text) {
+// voice: which one to use, by its ID. rate: how fast, where .95 is normal
+export async function say(text, { voice = '', rate = .95 } = {}) {
   const me = ++speaking;
   if (!window.speechSynthesis) return;
   speechSynthesis.cancel();
@@ -14,14 +15,20 @@ export async function say(text) {
     if (me !== speaking) return;
     await new Promise(done => {
       const u = new SpeechSynthesisUtterance(part);
-      u.lang = 'en-US'; u.rate = .95;
-      const timer = setTimeout(done, 3000 + part.length * 130);   // in case the end is never reported
+      const v = voices().find(v => v.voiceURI === voice) || best();
+      u.lang = v?.lang.replace('_', '-') || 'en-US'; if (v) u.voice = v; u.rate = rate;
+      const timer = setTimeout(done, 3000 + part.length * 130 * .95 / rate);   // in case the end is never reported
       u.onend = u.onerror = () => { clearTimeout(timer); done(); };
       speechSynthesis.speak(u);
     });
   }
 }
 export function hush() { speaking++; window.speechSynthesis?.cancel(); current?.cancel(); }
+
+// The English voices on this device. Some browsers need a moment before they list any
+export const voices = () => (window.speechSynthesis?.getVoices() || []).filter(v => /^en\b/i.test(v.lang.replace('_', '-')));
+// A clearly better voice, when the device says it has one. Otherwise the device decides
+const best = () => voices().find(v => /^en.US/i.test(v.lang) && /natural|neural|premium|enhanced/i.test(v.name));
 
 // Hears one word or short phrase, for filling in a blank
 export function hear() {

@@ -9,7 +9,7 @@ import { canRemind, reminder, remindAt, stopReminding, testReminder, keepRemindi
 import * as together from './together.js';
 import * as cloud from './sync.js';
 import * as voice from './voice.js';
-import { setupSquire, squireShown, squireVerses } from './squire.js';
+import { setupSquire, squireShown, squireVerses, quizWith } from './squire.js';
 
 /* ---------- Small helpers ---------- */
 const $ = id => document.getElementById(id), keyOf = together.keyOf;
@@ -169,6 +169,7 @@ function drawList() {
   $('listbody').replaceChildren(...[
     el('p', n ? `${plural(n, 'verse')} · ${l.verses.filter(v => known(v.data)).length} memorized · about ${minutes(l.verses)} min` : 'No verses yet.', 'sub'),
     !n ? !l.theme && button('Choose verses', 'main wide', () => editList(l.id)) : n > 1 ? box('two', play, button('Shuffle', '', () => begin(shuffle([...l.verses])))) : play,
+    n && voice.canListen && button('Quiz me with Squire', 'wide', () => squireWith(l.name, l.verses)),
     el('p', l.theme ? `Verses with the theme ${l.name} join this playlist automatically.` : 'You choose the verses in this playlist.', 'hint'), rows,
     !l.theme && n && others().length && button(`Share a copy with ${others().length === 1 && others()[0].name || 'your partner'}`, 'link', () => editShared(null, l))
   ].filter(Boolean));
@@ -341,6 +342,7 @@ function drawOurs() {
     el('p', plural(l.verses.length, 'verse') + lasts(l), 'sub'),
     w && box('card', el('p', 'This week’s verse', 'kicker'), el('h3', `${w.ref} · ${w.version}`), (mineFor(w)?.data.text || w.text) && el('p', mineFor(w)?.data.text || w.text, 'verse')),
     have.length > 1 ? box('two', play, button('Shuffle', '', () => begin(shuffle([...have])))) : have.length ? play : '',
+    have.length && voice.canListen && button('Quiz me with Squire', 'wide', () => squireWith(l.name, have)),
     need && box('', get, el('p', `${need === 1 ? 'One verse here isn’t' : `${need} verses here aren’t`} in your own verses yet. Adding lets you practice.`, 'hint')),
     box('card', el('h3', 'Memorized so far'), race(l)), rows, w && button('Copyright notices', 'link cite')
   ].filter(Boolean));
@@ -402,7 +404,17 @@ function go(tab) {
 addEventListener('popstate', () => showTab(tabNow()));
 document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => go(b.dataset.tab));
 drawPart();
-setupSquire({ el, box, button, plural, go, memory, begin, trouble: e => trouble(e), verses: () => verses, ready: () => verses.filter(v => due(v.data)).sort((a, b) => (a.data.due || 0) - (b.data.due || 0)) });
+/* Opens Squire with these verses, from a playlist or a verse */
+function squireWith(name, list) { $('detail').close(); $('playlist').close(); go('squire'); quizWith(name, list); }
+/* Saves a try with Squire. before: the verse as it was, so "count it anyway" can replace the first answer. Says if it just became memorized */
+async function record(id, before, good) {
+  const v = verses.find(v => v.id === id); if (!v) return false;
+  const was = Object.fromEntries(['box', 'wait', 'wins', 'winDay', 'mem', 'due', 'seen', 'right', 'days', 'slip'].map(k => [k, before[k]])), after = practiced({ ...v.data, ...was }, good, true);
+  await patch(v, after);
+  return !known(before) && known(after);
+}
+const everyList = () => [...lists.map(ownList), ...us().lists.map(l => ({ name: l.name, verses: l.verses.map(mineFor).filter(Boolean) })), ...THEMES.map(themeList)];
+setupSquire({ el, box, button, choices, plural, go, memory, begin, when, record, playlists: everyList, trouble: e => trouble(e), verses: () => verses, ready: () => verses.filter(v => due(v.data)).sort((a, b) => (a.data.due || 0) - (b.data.due || 0)) });
 showTab(tabNow());
 
 /* ---------- One verse ---------- */
@@ -430,7 +442,7 @@ function drawDetail() {
   tags.addEventListener('toggle', e => { if (tags.isConnected && e.target.isConnected) tagsOpen = e.target.open; }, true);
   $('dettitle').textContent = d.ref;
   $('detbody').replaceChildren(box('', el('p', d.text, 'verse'), el('p', d.version, 'sub'), overdue(d) && el('p', 'Sword hasn’t been able to check this text for changes in over 30 days. Open Sword with internet, signed in, to update it.', 'hint')),
-    button(due(d) ? 'Practice now' : 'Practice this verse', 'main wide', () => begin([v])),
+    box('stack', button(due(d) ? 'Practice now' : 'Practice this verse', 'main wide', () => begin([v])), voice.canListen && button('Practice with Squire', 'wide', () => squireWith('One verse', [v]))),
     box('card', head, bar, el('p', `${advice(d)} ${next}`, 'sub')), box('card', el('h3', 'Themes'), tags), inLists(v), box('card', label, note, saved), accepted(v), button('Copyright notices', 'link cite'));
 }
 

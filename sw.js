@@ -1,7 +1,7 @@
 // Lets the app open without internet. It asks for the newest files first,
 // and uses the saved copies if there is no quick answer.
 const CACHE = 'sword';
-const FILES = ['./', 'index.html', 'style.css', 'app.js', 'words.js', 'match.js', 'lookup.js', 'themes.js', 'reminders.js', 'together.js', 'squire.js', 'talk.js', 'progress.js', 'store.js', 'sync.js', 'voice.js', 'config.js', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png'];
+const FILES = ['./', 'index.html', 'style.css', 'app.js', 'words.js', 'match.js', 'lookup.js', 'themes.js', 'reminders.js', 'together.js', 'squire.js', 'talk.js', 'questions.js', 'progress.js', 'store.js', 'sync.js', 'voice.js', 'config.js', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png'];
 
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));

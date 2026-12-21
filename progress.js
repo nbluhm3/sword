@@ -25,7 +25,7 @@ export function practiced(d, good, recall, now = Date.now()) {
     if (recall && ready && p.wins >= 3 && p.wait >= 7) p.mem = true;
     // Practicing early is fine, but only a review that was due moves the verse further along
     if (ready) { p.wait = WAITS.find(w => w > p.wait) || 30; next.due = inDays(p.wait, now); }
-  } else { p.wait = 1; p.mem = false; next.due = inDays(1, now); }
+  } else { p.wait = 1; p.mem = false; next.due = inDays(1, now); next.slip = today; }   // slip: the last day it was missed, so Squire can cheer when it goes well
   return { ...next, ...p, seen: (d.seen || 0) + 1, right: (d.right || 0) + (good ? 1 : 0), days: [...new Set([...(d.days || []), today])].slice(-10) };
 }
 

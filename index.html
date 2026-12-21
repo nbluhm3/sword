@@ -214,6 +214,16 @@ try { setTheme(localStorage.getItem('sword-theme')); } catch (e) {}
     </section>
     <section>
       <h3>Squire</h3>
+      <label for="squirevoice">Voice</label><select id="squirevoice"></select>
+      <p class="hint" id="novoices" hidden>This device only offers one voice.</p>
+      <p class="grouptitle" id="speedtitle">Speaking speed</p>
+      <div class="row" id="squirespeed" role="group" aria-labelledby="speedtitle"></div>
+      <button id="squiretest" type="button">Hear Squire</button>
+      <p class="grouptitle" id="lengthtitle">Session length</p>
+      <div class="row" id="squirelength" role="group" aria-labelledby="lengthtitle"></div>
+      <p class="hint">When time is up, you finish the verse you’re on first. Pauses don’t count.</p>
+      <label class="check"><input type="checkbox" id="allowhints"> Allow hints</label>
+      <label class="check"><input type="checkbox" id="autolisten"> Start listening as soon as Squire stops talking</label>
       <label class="check"><input type="checkbox" id="interrupt"> Let me interrupt by talking</label>
       <p class="hint">If Squire goes quiet, stops partway or interrupts itself, turn this off. You can always tap the circle to jump in.</p>
     </section>

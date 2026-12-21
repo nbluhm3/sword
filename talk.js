@@ -13,7 +13,9 @@ const COMMANDS = {
   next: /^(next|continue|go on|keep going|move on)( one| verse)?$|^next one$/,
   skip: /^(skip|pass)( it| this| that)?( one| verse)?$/,
   stop: /^(stop|quit|end|pause)( it| now| here| squire| (the |this )?session)?$|^(let's|i want to|can we) (stop|quit|end|pause)( now| here)?$/,
-  done: /^(i'm|i am|im) (done|finished)$|^done$/
+  done: /^(i'm|i am|im) (done|finished)$|^done$/,
+  progress: /^how am i doing( this week| today| so far)?$|^(what's |what is |how's |how is )?my progress( this week)?$/,
+  meaning: /^(what does|what's|explain|tell me about) (this|that|it|the)( verse)?( mean| meaning| about)?$|^who wrote (this|that|it)( verse)?$/
 };
 const DONE = /\s*\b(i'?m|i am) (done|finished)$/, HINT = /\s*\b(give me |i need |can i have |can i get )?(a |another )?hint$/;
 const polite = s => plain(s).replace(/^(okay|ok|um|uh|hey|please|squire|yes|yeah)( squire)? (?=.)/, '').replace(/ (please|squire|thanks|thank you)$/, '').replace(/ (please|squire)$/, '');
@@ -23,7 +25,7 @@ export function command(text) { const t = polite(text); return Object.keys(COMMA
 /* While reciting, words that begin the verse are the verse, not a command. "Hint" and "I'm done" also work at the end */
 export function whileReciting(text, verse) {
   const t = plain(text), v = plain(verse), whole = t && !(v + ' ').startsWith(t + ' ') ? command(text) : '';
-  if (['hint', 'skip', 'next', 'stop', 'done', 'repeat'].includes(whole)) return { command: whole === 'next' ? 'skip' : whole, text: '' };
+  if (['hint', 'skip', 'next', 'stop', 'done', 'repeat', 'progress', 'meaning'].includes(whole)) return { command: whole === 'next' ? 'skip' : whole, text: '' };
   for (const [name, end] of [['done', DONE], ['hint', HINT]]) if (end.test(polite(text)) && !end.test(v)) return { command: name, text: polite(text).replace(end, '') };
   return { command: '', text };
 }

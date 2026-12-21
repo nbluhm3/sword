@@ -141,3 +141,20 @@ export function place(verse, answer, options = {}) {
   return { at: best, total: want.length, next: want.slice(best).map(w => w.show).filter(Boolean).slice(0, 3).join(' '), got: got.length };
 }
 export const soundsLike = (a, b) => check(a, b, { aloud: true }).perfect;
+
+// Did they name this place in the Bible? Understands "John 3:16", "John 316" and "first John chapter four verse eight".
+// For several verses, the first one is enough. book: the right book, whatever came after it
+const FILLER = new Set(['chapter', 'verse', 'verses', 'and', 'through']);
+export function saysRef(answer, ref) {
+  const m = ref.match(/^(?:([123]) )?(.+?) (\d+)(?::(\d+))?/), keys = t => read(t, true).map(w => w.key).filter(k => !FILLER.has(k)), out = { book: false, all: false };
+  if (!m) return out;
+  const got = keys(answer), name = keys(m[2]), bookLike = (w, g) => !!g && (w.replace(/s$/, '') === g.replace(/s$/, '') || sound(w) === sound(g) || nameLike(w, g));
+  const wants = [keys(`${m[3]} ${m[4] || ''}`), ...(m[4] ? [keys(m[3] + m[4])] : [])], isNumber = k => [1, 2, 3].find(n => (m[1] ? sound(ONES[n]) === sound(k || '') : ONES[n] === k) || ORDINALS[n] === k);   // "to John" isn't "2 John"
+  for (let i = 0; i < got.length; i++) {
+    if (!name.every((w, n) => bookLike(w, got[i + n])) || (isNumber(got[i - 1]) || 0) !== +(m[1] || 0)) continue;
+    out.book = true;
+    const after = got.slice(i + name.length);
+    out.all ||= wants.some(want => want.every((w, n) => sound(w) === sound(after[n] || '')) && !(TENS.includes(want.at(-1)) && ONES.indexOf(after[want.length]) > 0 && ONES.indexOf(after[want.length]) < 10));
+  }
+  return out;
+}
