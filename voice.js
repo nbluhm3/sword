@@ -1,0 +1,73 @@
+// The quiz partner: speaks out loud, and listens while you recite.
+const Listener = window.SpeechRecognition || window.webkitSpeechRecognition;
+export const canListen = !!Listener;
+const wait = ms => new Promise(r => setTimeout(r, ms));
+let current;   // the listening in progress, if any
+
+let speaking = 0;   // each new sentence, or hush(), makes older ones stop
+export async function say(text) {
+  const me = ++speaking;
+  if (!window.speechSynthesis) return;
+  speechSynthesis.cancel();
+  // Long passages are spoken in short pieces, because some browsers go quiet partway through
+  for (const part of text.match(/[^.;:!?]+[.;:!?”"’']*\s*/g) || [text]) {
+    if (me !== speaking) return;
+    await new Promise(done => {
+      const u = new SpeechSynthesisUtterance(part);
+      u.lang = 'en-US'; u.rate = .95;
+      const timer = setTimeout(done, 3000 + part.length * 130);   // in case the end is never reported
+      u.onend = u.onerror = () => { clearTimeout(timer); done(); };
+      speechSynthesis.speak(u);
+    });
+  }
+}
+export function hush() { speaking++; window.speechSynthesis?.cancel(); current?.cancel(); }
+
+// Hears one word or short phrase, for filling in a blank
+export function hear() {
+  return new Promise((done, fail) => {
+    const rec = new Listener(); rec.lang = 'en-US';
+    let text = '', problem;
+    current = { cancel() { rec.abort(); } };
+    rec.onresult = e => text = e.results[0][0].transcript;
+    rec.onerror = e => { if (!['no-speech', 'aborted'].includes(e.error)) problem = e.error; };
+    rec.onend = () => problem ? fail(new Error(problem)) : done(text.trim());
+    try { rec.start(); } catch (e) { fail(e); }
+  });
+}
+
+// Listens until you finish, go quiet, or press Done.
+// onWords(text) is called as you speak. finished(text) says whether the verse is complete.
+export function listen({ onWords, finished, onHint }) {
+  let said = '', now = '', stop = false, cancelled = false, rec, settle;
+  const text = () => (said + ' ' + now).trim();
+  const end = () => { stop = true; try { rec?.stop(); } catch {} };
+  const control = current = { done: end, cancel() { cancelled = true; stop = true; try { rec?.abort(); } catch {} }, hint: () => { control.wantsHint = true; try { rec?.stop(); } catch {} } };
+  const once = () => new Promise((done, fail) => {
+    rec = new Listener(); rec.lang = 'en-US'; rec.interimResults = true; rec.continuous = false;
+    let problem;
+    rec.onresult = e => {
+      now = [...e.results].map(r => r[0].transcript).join(' ');
+      if (/\bhint( please)?\W*$/i.test(now)) { now = now.replace(/\W*\b(give me a |a )?hint( please)?\W*$/i, ''); control.wantsHint = true; rec.onresult = null; rec.stop(); }
+      else if (/\b(i'?m|i am) (done|finished)\W*$/i.test(now)) { now = now.replace(/\W*\b(i'?m|i am) (done|finished)\W*$/i, ''); stop = true; rec.onresult = null; rec.stop(); }
+      onWords(text());
+      clearTimeout(settle);
+      if (finished(text())) settle = setTimeout(end, 900);
+    };
+    rec.onerror = e => { if (!['no-speech', 'aborted'].includes(e.error)) problem = e.error; };
+    rec.onend = () => { clearTimeout(settle); const heard = !!now.trim(); said = text(); now = ''; problem ? fail(new Error(problem)) : done(heard); };
+    try { rec.start(); } catch (e) { fail(e); }
+  });
+  control.result = (async () => {
+    let quiet = 0;
+    while (!stop) {
+      const began = Date.now(), heard = await once();
+      if (control.wantsHint && !stop) { control.wantsHint = false; quiet = 0; await onHint(said); continue; }
+      quiet = heard ? 0 : quiet + 1;
+      if (quiet >= 2 && said || quiet >= 3) break;
+      if (Date.now() - began < 400) await wait(400);
+    }
+    return cancelled ? null : said;
+  })().finally(() => { if (current === control) current = null; });
+  return control;
+}

@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sword</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#FFFFFF">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#08131F">
+<script>
+// Applies the saved light or dark choice before anything is drawn, so the wrong colors never flash
+function setTheme(choice) {
+  var root = document.documentElement, bars = document.querySelectorAll('meta[name=theme-color]'), fixed = choice === 'light' || choice === 'dark';
+  if (fixed) root.setAttribute('data-theme', choice); else root.removeAttribute('data-theme');
+  // The phone's top bar can't read the color list, so these two match --bg-header
+  bars[0].content = choice === 'dark' ? '#08131F' : '#FFFFFF';
+  bars[1].content = choice === 'light' ? '#FFFFFF' : '#08131F';
+}
+try { setTheme(localStorage.getItem('sword-theme')); } catch (e) {}
+</script>
+<meta name="robots" content="noindex">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-180.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Karla:wght@400;500;700&family=Literata:opsz,wght@7..72,400;7..72,600&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<section class="view" id="view-today">
+  <header>
+    <div class="wrap top">
+      <div>
+        <div class="brand">
+          <svg aria-hidden="true" viewBox="0 0 120 14" preserveAspectRatio="none">
+            <circle cx="4" cy="7" r="3.2" fill="var(--accent)"/>
+            <rect x="7" y="5.4" width="14" height="3.2" rx="1" fill="var(--sword-grip)"/>
+            <rect x="21" y="1" width="3.2" height="12" rx="1.2" fill="var(--accent)"/>
+            <path d="M24.2 4.6 L110 4.6 L119.5 7 L110 9.4 L24.2 9.4 Z" fill="var(--sword-blade)"/>
+            <path d="M27 7 L104 7" stroke="var(--text-secondary)" stroke-width="0.8"/>
+          </svg>
+          <h1>Sword</h1>
+        </div>
+        <p class="sub" id="today"></p>
+      </div>
+      <button class="icon" id="settings" aria-label="Settings" title="Settings">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.2 2.2M16.2 16.2l2.2 2.2M18.4 5.6l-2.2 2.2M7.8 16.2l-2.2 2.2"/></svg>
+      </button>
+    </div>
+  </header>
+  <main class="wrap">
+    <div class="card" id="review"></div>
+    <section id="duebox"><h2 class="label">Due today</h2><ul class="rows" id="duelist"></ul></section>
+    <section class="card" id="week">
+      <div class="split"><h2>This week</h2><span class="sub" id="weekcount"></span></div>
+      <ol id="weekdays"></ol>
+      <p class="sub">Every day you show up counts.</p>
+    </section>
+    <button class="jump" id="memorized"><span class="dot done"></span><span></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+    <p class="hint syncstate"></p>
+  </main>
+</section>
+
+<section class="view" id="view-verses" hidden>
+  <header><div class="wrap"><h1>Verses</h1><p class="sub" id="count"></p></div></header>
+  <main class="wrap">
+    <div id="find">
+      <label for="search">Find a verse</label>
+      <input id="search" type="search" placeholder="Reference or any words" autocomplete="off">
+    </div>
+    <fieldset id="sortbox"><legend>Sort by</legend><div class="row" id="sort"></div></fieldset>
+    <fieldset id="showbox"><legend>Show</legend><div class="row" id="only"></div></fieldset>
+    <p id="status" role="status">Opening your verses…</p>
+    <ul class="rows" id="list"></ul>
+  </main>
+</section>
+
+<section class="view" id="view-add" hidden>
+  <header><div class="wrap"><h1>Add a verse</h1></div></header>
+  <main class="wrap">
+    <div class="card" id="addform"></div>
+    <button class="wide" id="addmany">Add from a photo or list</button>
+  </main>
+</section>
+
+<section class="view" id="view-us" hidden>
+  <header><div class="wrap"><h1>Us</h1></div></header>
+  <main class="wrap">
+    <div class="card"><h2>Memorize together</h2><p>Shared playlists, each other’s progress and cheers will go here. This part isn’t built yet.</p></div>
+  </main>
+</section>
+
+<nav id="tabs" aria-label="Main">
+  <button data-tab="today"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/></svg>Today</button>
+  <button data-tab="verses"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.5h13v17H6.5A2.5 2.5 0 0 1 4 18V5.500A2 2 0 0 1 6 3.500zM4 18a2.5 2.5 0 0 1 2.5-2.500H19"/></svg>Verses</button>
+  <button data-tab="add"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add</button>
+  <button data-tab="us"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6M16 4.800a3.5 3.5 0 0 1 0 6.400M18 14.500c2.1.8 3.5 2.8 3.5 5.5"/></svg>Us</button>
+</nav>
+
+<dialog id="detail" aria-labelledby="dettitle">
+  <div class="bar"><button data-close>Back</button><h2 id="dettitle"></h2><button id="edit">Edit</button></div>
+  <div class="page" id="detbody"></div>
+</dialog>
+
+<dialog id="editor" aria-labelledby="edtitle">
+  <div class="bar"><button data-close>Cancel</button><h2 id="edtitle">Edit verse</h2><span></span></div>
+  <div class="page"><div id="editform"></div><button class="link" id="delete">Delete this verse</button></div>
+</dialog>
+
+<dialog id="many" aria-labelledby="manytitle">
+  <div class="bar"><button data-close>Close</button><h2 id="manytitle">Add several verses</h2><button class="main" id="savemany" disabled>Add</button></div>
+  <div class="page">
+    <details>
+      <summary>How to copy the words from a photo of your cards</summary>
+      <ol>
+        <li>Take a photo of a card and open it in Google Photos.</li>
+        <li>Press <b>Lens</b>, then select the words and press <b>Copy</b>.</li>
+        <li>Come back here, press and hold in the box, and choose <b>Paste</b>.</li>
+      </ol>
+      <p>Handwriting is not always read correctly, so check each card below.</p>
+    </details>
+    <fieldset><legend>Translation, when a card doesn’t say</legend><div class="row" id="manyversion"></div></fieldset>
+    <div><label for="paste">Paste one card or many</label>
+      <textarea id="paste" rows="7" placeholder="John 11:35 NKJV&#10;Jesus wept."></textarea>
+      <p class="hint">Put each reference on its own line, with its passage below it.</p></div>
+    <p id="found" role="status"></p>
+    <div id="preview"></div>
+  </div>
+</dialog>
+
+<dialog id="quiz" aria-labelledby="qtitle">
+  <div class="bar"><button data-close>Close</button><h2 id="qtitle"></h2><span id="progress"></span></div>
+  <div id="modes" role="group" aria-label="Practice mode" hidden></div>
+  <div class="page" id="stage"></div>
+</dialog>
+
+<dialog id="panel" aria-labelledby="pantitle">
+  <div class="bar"><button data-close>Close</button><h2 id="pantitle">Settings</h2><span></span></div>
+  <div class="page">
+    <section>
+      <h3 id="looktitle">Appearance</h3>
+      <div class="row" id="theme" role="group" aria-labelledby="looktitle"></div>
+      <p class="hint">System matches your phone or computer. This choice is saved on this device only.</p>
+    </section>
+    <section>
+      <h3 id="deftitle">Default translation</h3>
+      <div class="row" id="defversion" role="group" aria-labelledby="deftitle"></div>
+    </section>
+    <section>
+      <h3>Practice</h3>
+      <label class="check"><input type="checkbox" id="going"> Out loud: keep going by itself after a mistake</label>
+    </section>
+    <section>
+      <h3>Phone and computer syncing</h3>
+      <p id="syncinfo" role="status"></p>
+      <form id="signin">
+        <label for="email">Email</label><input id="email" type="email" autocomplete="username" required>
+        <label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required>
+        <p class="error" id="signerror" role="alert" hidden></p>
+        <button class="main">Sign in</button>
+      </form>
+      <div class="row" id="signedin"><button id="syncnow">Sync now</button><button class="link" id="signout">Sign out</button></div>
+      <p class="hint syncstate" role="status"></p>
+    </section>
+    <section>
+      <h3>Backup</h3>
+      <p>One file with every verse and your progress.</p>
+      <div class="row"><button id="export">Download a backup</button><button id="import">Load a backup</button></div>
+      <input id="file" type="file" accept=".json,application/json" hidden>
+    </section>
+    <section>
+      <h3>About</h3>
+      <p>In the out loud quiz, your browser turns your speech into text. In Chrome, that usually means your voice is sent to Google while you recite. Sword does not record or keep it.</p>
+    </section>
+  </div>
+</dialog>
+
+<div id="toast" role="status" popover="manual"><span></span><button hidden>Undo</button></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
