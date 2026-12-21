@@ -21,7 +21,7 @@ try { setTheme(localStorage.getItem('sword-theme')); } catch (e) {}
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-180.png">
 <link rel="apple-touch-icon" href="icon-180.png">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Karla:wght@400;500;700&family=Literata:opsz,wght@7..72,400;7..72,600&display=swap">
+<link rel="stylesheet" crossorigin href="https://fonts.googleapis.com/css2?family=Karla:wght@400;500;700&family=Literata:opsz,wght@7..72,400;7..72,600&display=swap">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -168,6 +168,19 @@ try { setTheme(localStorage.getItem('sword-theme')); } catch (e) {}
     <section>
       <h3 id="deftitle">Default translation</h3>
       <div class="row" id="defversion" role="group" aria-labelledby="deftitle"></div>
+    </section>
+    <section id="installbox" hidden>
+      <h3>Install Sword</h3>
+      <p>Opens full screen from your home screen, and works without internet.</p>
+      <button id="install">Install Sword</button>
+    </section>
+    <section>
+      <h3>Daily reminder</h3>
+      <label class="check"><input type="checkbox" id="remind"> Remind me when verses are ready</label>
+      <div id="remindtime"><label for="remindat">Time</label><input id="remindat" type="time" required></div>
+      <p class="error" id="reminderror" role="alert" hidden></p>
+      <p class="hint" id="remindinfo" role="status"></p>
+      <button id="remindtest" hidden>Send a test reminder</button>
     </section>
     <section>
       <h3>Practice</h3>

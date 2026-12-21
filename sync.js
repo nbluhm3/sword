@@ -10,7 +10,7 @@ async function call(path, { token, headers, ...options } = {}) {
   const body = await r.json().catch(() => ({}));
   throw Object.assign(new Error(body.msg || body.message || body.error_description || 'Error ' + r.status), { status: r.status, code: body.code });
 }
-const json = body => ({ method: 'POST', body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' } });
+export const json = body => ({ method: 'POST', body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' } });
 async function keep(r) {
   const s = await r.json();
   const session = { token: s.access_token, refresh: s.refresh_token, until: Date.now() + s.expires_in * 1000, user: s.user.id, email: s.user.email };
@@ -31,7 +31,9 @@ async function session() {
 }
 
 // Asks the function in your Supabase project for a passage
-export async function bible(what) { const { token } = await session(); return (await call('/functions/v1/bible', { ...json(what), token })).json(); }
+export const bible = async what => (await asMe('/functions/v1/bible', json(what))).json();
+// Any request to your Supabase project, as the person signed in
+export async function asMe(path, options) { const { token } = await session(); return call(path, { ...options, token }); }
 
 let running, again;
 export function sync() {

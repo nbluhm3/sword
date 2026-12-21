@@ -22,14 +22,24 @@ You can skip this and type passages yourself. One API.Bible account covers both 
 6. Name the function exactly `bible`, and press **Deploy function**.
 7. In Sword, sign in, open **Add**, type `John 3:16`, and press **Find the verse**.
 
-## 3. Put the app online (GitHub)
+## 3. Set up daily reminders
+
+You can skip this too. Setting it up once covers both of you.
+
+1. In Supabase, open **SQL Editor**, paste in everything from `reminders.sql`, and press **Run**.
+2. Open **Edge Functions**, press **Deploy a new function**, then **Via Editor**. Delete the example code and paste in everything from `remind-function.js`.
+3. Name the function exactly `remind`, and press **Deploy function**. There is no key to add.
+4. On each phone, open Sword from its home screen icon, sign in, and open **Settings**. Under **Daily reminder**, choose a time, tick the box, and allow notifications.
+5. Press **Send a test reminder**.
+
+## 4. Put the app online (GitHub)
 
 1. At https://github.com, make a **New repository** called `sword`. Choose **Public**. Your verses are not in it.
 2. Press **uploading an existing file**, drag in every file from this folder, and press **Commit changes**.
 3. Open **Settings**, then **Pages**. Under **Branch** choose `main`, then **Save**.
 4. After a few minutes, that page shows the app's address.
 
-## 4. Use it on each phone and computer
+## 5. Use it on each phone and computer
 
 1. Open the address in Chrome.
 2. On a phone: the three-dot menu, then **Add to Home screen** or **Install app**.
@@ -42,6 +52,7 @@ You can skip this and type passages yourself. One API.Bible account covers both 
 - **When verses come back.** Each good review makes the next wait longer: 1, 2, 4, 7, 14, then 30 days. A miss brings the verse back the next day. One correct recall makes it Familiar. Three on different days, with the last after a week's wait or more, makes it Memorized. First letters, fade out and blanks move the review along but don't count as recalling it.
 - **Internet.** Practice works without it, except **Out loud**, **Say the word**, **Find the verse** and syncing.
 - **Looked-up verses.** API.Bible requires saved text to be checked for changes at least every 30 days. Sword does this by itself when you open it signed in, with internet. If you change the words by hand, the verse becomes your own typed text and isn't checked again. Out loud reads the NLT back to you, but only shows NKJV and NIV passages, because API.Bible doesn't allow those to be read aloud.
+- **Reminders.** They come within about five minutes of the time you choose, once a day, and only if verses are ready. A phone that is off or saving battery may show it later. Signing out turns the reminder off on that device.
 - **Playlists.** They're in **Verses**, under **Playlists**. Each theme fills its own, and **New playlist** makes one you choose yourself. Playing a verse before it's due is extra practice and doesn't move its next review, unless you miss it.
 - **Themes.** Sword suggests them from the words in a verse. To change the suggestions, edit the word lists in `themes.js`.
 - **Privacy.** Each person sees only their own verses in the app. Whoever owns the Supabase project can see everything in its dashboard. In the voice quiz, Chrome usually sends your voice to Google to turn it into text. When a looked-up passage is shown, Sword tells API.Bible it was viewed, using random codes and not your name or email.

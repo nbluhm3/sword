@@ -5,6 +5,7 @@ import { check, place, soundsLike } from './match.js';
 import { STEPS, known, step, due, practiced, advice, modeFor, dayName } from './progress.js';
 import { lookup, viewed, wantsCheck, overdue, mayRead } from './lookup.js';
 import { THEMES, themesOf, setTag } from './themes.js';
+import { canRemind, reminder, remindAt, stopReminding, testReminder, keepReminding, noteForReminder } from './reminders.js';
 import * as cloud from './sync.js';
 import * as voice from './voice.js';
 
@@ -42,7 +43,8 @@ const ABOUT = { cards: 'See one side, remember the other.', letters: 'Say each w
 let verses = [], lists = [];   // lists: the playlists you made
 const canRecite = () => voice.canListen && navigator.onLine !== false;
 const modeName = d => { const m = modeFor(d, canRecite()); return m.back ? 'Name the reference' : NAMES[m.kind]; };
-const minutes = list => Math.max(1, Math.round(list.reduce((s, v) => s + 40 + v.data.text.split(/\s+/).length * .8, 0) / 60));
+const seconds = v => 40 + v.data.text.split(/\s+/).length * .8;
+const minutes = list => Math.max(1, Math.round(list.reduce((s, v) => s + seconds(v), 0) / 60));
 const byBook = (a, b) => order(a.data.ref) - order(b.data.ref) || a.data.ref.localeCompare(b.data.ref);
 
 function when(d) {
@@ -66,6 +68,7 @@ async function refresh() {
   const saved = (await all()).filter(v => !v.deleted);
   verses = saved.filter(v => v.data.kind !== 'list').sort(byBook);
   lists = saved.filter(v => v.data.kind === 'list').sort((a, b) => a.data.name.localeCompare(b.data.name));
+  noteForReminder(verses.map(v => ({ due: v.data.due || 0, secs: seconds(v) })));
   draw();
 }
 function draw() {
@@ -704,14 +707,40 @@ function paint(keepState) {
   $('syncinfo').textContent = a ? `Signed in as ${a.email}. Your verses match on every device where you sign in.` : 'Sign in with your Sword email and password. Each person sees only their own verses.';
   if (!a && !keepState) syncState(verses.length ? 'Saved on this device only. Sign in under Settings to sync.' : '');
 }
-$('settings').onclick = () => { paint(true); $('panel').showModal(); };
+$('settings').onclick = () => { paint(true); drawReminder(); $('panel').showModal(); };
+
+/* The daily reminder, for this device */
+const clock = at => new Date(`2000-01-01T${at}`).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+function drawReminder(error = '', note = '') {
+  const at = reminder();
+  $('remind').checked = !!at; $('remind').disabled = !canRemind; $('remindat').disabled = false;
+  if (!$('remindat').value || at) $('remindat').value = at || memory('remindat') || '07:00';
+  $('remindtime').hidden = !canRemind; $('remindtest').hidden = !at; $('remindtest').disabled = false;
+  $('reminderror').textContent = error; $('reminderror').hidden = !error;
+  $('remindinfo').textContent = note || (!canRemind ? 'This browser can’t show reminders. On your phone, open Sword in Chrome.' : at ? `This device will remind you at about ${clock(at)}, on days when verses are ready.` : 'Off on this device. Each phone or computer has its own setting.');
+}
+async function setReminder(work, note) {
+  for (const id of ['remind', 'remindat', 'remindtest']) $(id).disabled = true;
+  $('reminderror').hidden = true; $('remindinfo').textContent = 'One moment…';
+  try { await work(); drawReminder('', note); } catch (e) { drawReminder(e.message); }
+}
+$('remind').onchange = () => { const at = $('remindat').value || '07:00', on = $('remind').checked; setReminder(() => on ? remindAt(at) : stopReminding()); };
+$('remindat').onchange = () => { const at = $('remindat').value; if (!at) return; memory('remindat', at); if (reminder()) setReminder(() => remindAt(at)); };
+$('remindtest').onclick = () => setReminder(testReminder, 'Sent. It should appear within a minute.');
+
+/* Chrome offers this when Sword can be installed */
+let installer;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); installer = e; $('installbox').hidden = false; });
+addEventListener('appinstalled', () => $('installbox').hidden = true);
+$('install').onclick = async () => { const i = installer; installer = null; $('installbox').hidden = true; await i?.prompt(); };
+
 $('signin').onsubmit = async e => {
   e.preventDefault(); const b = e.target.querySelector('button'); b.disabled = true; $('signerror').hidden = true;
   try { await cloud.signIn($('email').value.trim(), $('password').value); $('password').value = ''; await refresh(); await syncNow(); toast('Signed in'); }
   catch (err) { $('signerror').textContent = `That didn’t work: ${err.message}`; $('signerror').hidden = false; }
   b.disabled = false;
 };
-$('signout').onclick = async () => { await cloud.signOut(); await refresh(); paint(); toast('Signed out. Your verses come back when you sign in.'); };
+$('signout').onclick = async () => { await stopReminding().catch(() => {}); drawReminder(); await cloud.signOut(); await refresh(); paint(); toast('Signed out. Your verses come back when you sign in.'); };
 $('syncnow').onclick = async () => { await syncNow(); toast(document.querySelector('.syncstate').textContent); };
 choices($('theme'), [['system', 'System'], ['light', 'Light'], ['dark', 'Dark']], ['light', 'dark'].find(t => t === memory('theme')) || 'system', t => { memory('theme', t); setTheme(t); });
 choices($('defversion'), versionOptions, favorite(), v => { memory('version', v); manyVersion.set(v); if (!$('add-ref').value && !$('add-text').value) blankAdd(); });
@@ -743,4 +772,4 @@ addEventListener('online', syncSoon);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (!$('quiz').open) draw(); syncSoon(); } });
 navigator.serviceWorker?.register('sw.js').catch(() => {});
 navigator.storage?.persist?.();
-refresh().then(syncNow).catch(() => $('status').textContent = 'Your verses could not be opened. Close the app and open it again.');
+refresh().then(syncNow).then(() => keepReminding().catch(() => {})).catch(() => $('status').textContent = 'Your verses could not be opened. Close the app and open it again.');
