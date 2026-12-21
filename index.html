@@ -79,6 +79,17 @@ try { setTheme(localStorage.getItem('sword-theme')); } catch (e) {}
   </main>
 </section>
 
+<section class="view" id="view-squire" hidden>
+  <header>
+    <div class="wrap who">
+      <span class="avatar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 4.5L9 15" stroke="var(--text-primary)"/><path d="M6.500 12.500l5 5M8.500 15.500L5 19" stroke="var(--accent)"/></svg></span>
+      <div><h1>Squire</h1><p class="sub" id="squiresub"></p></div>
+      <button id="squireend" hidden>End</button>
+    </div>
+  </header>
+  <main id="squirebody" class="wrap squire"></main>
+</section>
+
 <section class="view" id="view-add" hidden>
   <header><div class="wrap"><h1>Add a verse</h1></div></header>
   <main class="wrap">
@@ -98,6 +109,7 @@ try { setTheme(localStorage.getItem('sword-theme')); } catch (e) {}
 <nav id="tabs" aria-label="Main">
   <button data-tab="today"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/></svg>Today</button>
   <button data-tab="verses"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.5h13v17H6.5A2.5 2.5 0 0 1 4 18V5.500A2 2 0 0 1 6 3.500zM4 18a2.5 2.5 0 0 1 2.5-2.500H19"/></svg>Verses</button>
+  <button data-tab="squire"><span class="round"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg></span>Squire</button>
   <button data-tab="add"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add</button>
   <button data-tab="us"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6M16 4.800a3.5 3.5 0 0 1 0 6.400M18 14.500c2.1.8 3.5 2.8 3.5 5.5"/></svg>Us<i class="badge" hidden></i></button>
 </nav>
@@ -201,6 +213,11 @@ try { setTheme(localStorage.getItem('sword-theme')); } catch (e) {}
       <label class="check"><input type="checkbox" id="going"> Out loud: keep going by itself after a mistake</label>
     </section>
     <section>
+      <h3>Squire</h3>
+      <label class="check"><input type="checkbox" id="interrupt"> Let me interrupt by talking</label>
+      <p class="hint">If Squire goes quiet, stops partway or interrupts itself, turn this off. You can always tap the circle to jump in.</p>
+    </section>
+    <section>
       <h3>Phone and computer syncing</h3>
       <p id="syncinfo" role="status"></p>
       <form id="signin">
@@ -220,7 +237,7 @@ try { setTheme(localStorage.getItem('sword-theme')); } catch (e) {}
     </section>
     <section>
       <h3>About</h3>
-      <p>In the out loud quiz, your browser turns your speech into text. In Chrome, that usually means your voice is sent to Google while you recite. Sword does not record or keep it.</p>
+      <p>In the out loud quiz and with Squire, your browser turns your speech into text. In Chrome, that usually means your voice is sent to Google while you recite. Sword does not record or keep it.</p>
       <p>When Sword shows a passage it looked up, it tells API.Bible that the passage was viewed. That report uses random codes, not your name or email.</p>
     </section>
     <section id="copyright" tabindex="-1">

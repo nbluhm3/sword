@@ -9,6 +9,7 @@ import { canRemind, reminder, remindAt, stopReminding, testReminder, keepRemindi
 import * as together from './together.js';
 import * as cloud from './sync.js';
 import * as voice from './voice.js';
+import { setupSquire, squireShown, squireVerses } from './squire.js';
 
 /* ---------- Small helpers ---------- */
 const $ = id => document.getElementById(id), keyOf = together.keyOf;
@@ -73,7 +74,7 @@ async function refresh() {
   draw();
 }
 function draw() {
-  drawToday(); drawVerses(); drawLists(); drawUs();
+  drawToday(); drawVerses(); drawLists(); drawUs(); squireVerses();
   if ($('playlist').open) drawList();
   if ($('detail').open) drawDetail();
 }
@@ -382,11 +383,11 @@ function editShared(id, start) {
 }
 
 /* ---------- Tabs. The phone's back button returns to Today ---------- */
-const TABS = ['today', 'verses', 'add', 'us'];
+const TABS = ['today', 'verses', 'squire', 'add', 'us'];
 function showTab(tab) {
   TABS.forEach(t => $('view-' + t).hidden = t !== tab);
   document.querySelectorAll('[data-tab]').forEach(b => b.dataset.tab === tab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
-  scrollTo(0, 0);
+  scrollTo(0, 0); squireShown(tab === 'squire');
 }
 const tabNow = () => TABS.find(t => t === history.state?.tab) || 'today';
 function go(tab) {
@@ -401,6 +402,7 @@ function go(tab) {
 addEventListener('popstate', () => showTab(tabNow()));
 document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => go(b.dataset.tab));
 drawPart();
+setupSquire({ el, box, button, plural, go, memory, begin, trouble: e => trouble(e), verses: () => verses, ready: () => verses.filter(v => due(v.data)).sort((a, b) => (a.data.due || 0) - (b.data.due || 0)) });
 showTab(tabNow());
 
 /* ---------- One verse ---------- */
