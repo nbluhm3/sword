@@ -47,6 +47,7 @@ try { setTheme(localStorage.getItem('sword-theme')); } catch (e) {}
     </div>
   </header>
   <main class="wrap">
+    <div class="stack" id="cheers" hidden></div>
     <div class="card" id="review"></div>
     <section id="duebox"><h2 class="label">Due today</h2><ul class="rows" id="duelist"></ul></section>
     <section class="card" id="week">
@@ -90,7 +91,7 @@ try { setTheme(localStorage.getItem('sword-theme')); } catch (e) {}
 <section class="view" id="view-us" hidden>
   <header><div class="wrap"><h1>Us</h1></div></header>
   <main class="wrap">
-    <div class="card"><h2>Memorize together</h2><p>Shared playlists, each other’s progress and cheers will go here. This part isn’t built yet.</p></div>
+    <div id="usbody"></div>
   </main>
 </section>
 
@@ -98,7 +99,7 @@ try { setTheme(localStorage.getItem('sword-theme')); } catch (e) {}
   <button data-tab="today"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/></svg>Today</button>
   <button data-tab="verses"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.5h13v17H6.5A2.5 2.5 0 0 1 4 18V5.500A2 2 0 0 1 6 3.500zM4 18a2.5 2.5 0 0 1 2.5-2.500H19"/></svg>Verses</button>
   <button data-tab="add"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add</button>
-  <button data-tab="us"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6M16 4.800a3.5 3.5 0 0 1 0 6.400M18 14.500c2.1.8 3.5 2.8 3.5 5.5"/></svg>Us</button>
+  <button data-tab="us"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6M16 4.800a3.5 3.5 0 0 1 0 6.400M18 14.500c2.1.8 3.5 2.8 3.5 5.5"/></svg>Us<i class="badge" hidden></i></button>
 </nav>
 
 <dialog id="playlist" aria-labelledby="listtitle">
@@ -111,9 +112,22 @@ try { setTheme(localStorage.getItem('sword-theme')); } catch (e) {}
   <div class="page">
     <p class="error" id="listerror" role="alert" hidden></p>
     <div><label for="listname">Name</label><input id="listname" maxlength="60" autocomplete="off" placeholder="Verses for hard days"></div>
+    <div id="sharedbox" class="stack" hidden>
+      <div><label for="listends">End date (optional)</label><input id="listends" type="date"></div>
+      <div><label for="listweek">This week’s verse (optional)</label><select id="listweek"></select><p class="hint">Choose from the verses you tick below. It moves to the next verse every Sunday.</p></div>
+    </div>
     <div><label for="listfind">Find a verse</label><input id="listfind" type="search" autocomplete="off" placeholder="Reference or any words"></div>
     <fieldset><legend>Verses</legend><p class="hint" id="listpicked" role="status"></p><div id="listchoices"></div></fieldset>
     <button class="link" id="listdelete">Delete this playlist</button>
+  </div>
+</dialog>
+
+<dialog id="cheer" aria-labelledby="cheertitle">
+  <div class="bar"><button data-close>Cancel</button><h2 id="cheertitle"></h2><button class="main" id="cheersend">Send</button></div>
+  <div class="page">
+    <p class="error" id="cheererror" role="alert" hidden></p>
+    <div class="row" id="cheerpicks" role="group" aria-label="Ready-made cheers"></div>
+    <div><label for="cheertext">Your cheer</label><textarea id="cheertext" rows="3" maxlength="200"></textarea></div>
   </div>
 </dialog>
 

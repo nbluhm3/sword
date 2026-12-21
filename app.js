@@ -6,11 +6,12 @@ import { STEPS, known, step, due, practiced, advice, modeFor, dayName } from './
 import { lookup, viewed, wantsCheck, overdue, mayRead } from './lookup.js';
 import { THEMES, themesOf, setTag } from './themes.js';
 import { canRemind, reminder, remindAt, stopReminding, testReminder, keepReminding, noteForReminder } from './reminders.js';
+import * as together from './together.js';
 import * as cloud from './sync.js';
 import * as voice from './voice.js';
 
 /* ---------- Small helpers ---------- */
-const $ = id => document.getElementById(id);
+const $ = id => document.getElementById(id), keyOf = together.keyOf;
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text) e.textContent = text; if (cls) e.className = cls; return e; };
 const box = (cls, ...kids) => { const e = el('div', '', cls); e.append(...kids.filter(Boolean)); return e; };
 const button = (text, cls, click) => { const b = el('button', text, cls); b.type = 'button'; b.onclick = click; return b; };
@@ -72,7 +73,7 @@ async function refresh() {
   draw();
 }
 function draw() {
-  drawToday(); drawVerses(); drawLists();
+  drawToday(); drawVerses(); drawLists(); drawUs();
   if ($('playlist').open) drawList();
   if ($('detail').open) drawDetail();
 }
@@ -153,10 +154,11 @@ function drawLists() {
   ].filter(Boolean));
 }
 
-let playing;   // which playlist is open: { theme } or { id }
+let playing;   // which playlist is open: { theme }, { id } or { shared }
 const openedList = () => { if (playing?.theme) return themeList(playing.theme); const l = lists.find(l => l.id === playing?.id); return l && ownList(l); };
-function openList(which) { playing = which; drawList(); if (!$('playlist').open) $('playlist').showModal(); $('playlist').scrollTop = 0; }
+function openList(which) { playing = which; drawList(); if (which.shared) { const l = us().lists.find(l => l.id === which.shared), w = l && together.weekVerse(l); viewed(w && mineFor(w)?.data.src); } if (!$('playlist').open) $('playlist').showModal(); $('playlist').scrollTop = 0; }
 function drawList() {
+  if (playing?.shared) return drawOurs();
   const l = openedList();
   if (!l) return $('playlist').close();
   const n = l.verses.length, rows = el('ul', '', 'rows');
@@ -166,43 +168,62 @@ function drawList() {
   $('listbody').replaceChildren(...[
     el('p', n ? `${plural(n, 'verse')} · ${l.verses.filter(v => known(v.data)).length} memorized · about ${minutes(l.verses)} min` : 'No verses yet.', 'sub'),
     !n ? !l.theme && button('Choose verses', 'main wide', () => editList(l.id)) : n > 1 ? box('two', play, button('Shuffle', '', () => begin(shuffle([...l.verses])))) : play,
-    el('p', l.theme ? `Verses with the theme ${l.name} join this playlist automatically.` : 'You choose the verses in this playlist.', 'hint'), rows
+    el('p', l.theme ? `Verses with the theme ${l.name} join this playlist automatically.` : 'You choose the verses in this playlist.', 'hint'), rows,
+    !l.theme && n && others().length && button(`Share a copy with ${others().length === 1 && others()[0].name || 'your partner'}`, 'link', () => editShared(null, l))
   ].filter(Boolean));
 }
 
-/* Making or changing your own playlist */
-let editing;
-function editList(id) {
-  editing = id; const old = lists.find(l => l.id === id)?.data, chosen = new Set(old?.verses || []);
-  const name = $('listname'), find = $('listfind'), tell = () => $('listpicked').textContent = `${plural(verses.filter(v => chosen.has(v.id)).length, 'verse')} chosen`;
-  name.value = old?.name || ''; find.value = ''; $('listerror').hidden = true; $('listdelete').hidden = !old; $('makertitle').textContent = old ? 'Edit playlist' : 'New playlist';
-  const all = verses.map(v => {
-    const l = el('label', '', 'check'), c = el('input'); c.type = 'checkbox'; c.checked = chosen.has(v.id);
-    c.onchange = () => { c.checked ? chosen.add(v.id) : chosen.delete(v.id); tell(); };
-    l.append(c, el('span', `${v.data.ref} · ${v.data.version}`)); return { l, words: `${v.data.ref} ${v.data.version} ${v.data.text}`.toLowerCase() };
+/* Making or changing a playlist, your own or a shared one */
+function openMaker(m) {
+  const name = $('listname'), find = $('listfind'), week = $('listweek'), chosen = new Set(m.chosen), labels = new Map(m.items.map(i => [i.key, i.label]));
+  const wrong = text => { $('listerror').textContent = text; $('listerror').hidden = !text; if (text) $('listmaker').scrollTop = 0; };
+  const tell = () => {
+    const list = [...chosen].filter(k => labels.has(k)), was = week.value;
+    $('listpicked').textContent = m.items.length ? `${plural(list.length, 'verse')} chosen` : 'Add some verses first, then you can choose them here.';
+    week.replaceChildren(new Option('None', ''), ...list.map(k => new Option(labels.get(k), k))); week.value = list.includes(was) ? was : '';
+  };
+  name.value = m.name; find.value = ''; wrong(''); $('makertitle').textContent = m.title;
+  $('listdelete').hidden = !m.remove; $('sharedbox').hidden = !m.shared; $('listends').value = m.ends || '';
+  const all = m.items.map(i => {
+    const l = el('label', '', 'check'), c = el('input'); c.type = 'checkbox'; c.checked = chosen.has(i.key);
+    c.onchange = () => { c.checked ? chosen.add(i.key) : chosen.delete(i.key); tell(); };
+    l.append(c, el('span', i.label)); return { l, words: i.words.toLowerCase() };
   });
   find.oninput = () => { const q = find.value.toLowerCase().split(/\s+/).filter(Boolean); all.forEach(a => a.l.hidden = !q.every(w => a.words.includes(w))); };
-  find.parentElement.hidden = !verses.length;
-  $('listchoices').replaceChildren(...all.map(a => a.l)); tell();
-  $('listsave').onclick = async () => {
-    const title = tidy(name.value), wrong = m => { $('listerror').textContent = m; $('listerror').hidden = false; name.focus(); };
-    if (!title) return wrong('Give your playlist a name.');
-    if (lists.some(l => l.id !== id && l.data.name.toLowerCase() === title.toLowerCase())) return wrong('You already have a playlist with that name.');
-    const key = id || crypto.randomUUID();
-    try { await saveList(key, { ...(lists.find(l => l.id === id)?.data || {}), name: title, verses: [...chosen] }); } catch { return wrong('This playlist could not be saved. Your device may be out of space.'); }
-    await refresh(); syncSoon(); $('listmaker').close(); openList({ id: key });
+  find.parentElement.hidden = !m.items.length;
+  $('listchoices').replaceChildren(...all.map(a => a.l)); tell(); week.value = m.week || '';
+  const busy = async work => { $('listsave').disabled = $('listdelete').disabled = true; try { await work(); } catch (e) { wrong(e.message); } $('listsave').disabled = $('listdelete').disabled = false; };
+  $('listsave').disabled = $('listdelete').disabled = false;
+  $('listsave').onclick = () => {
+    const title = tidy(name.value), taken = title && m.taken(title.toLowerCase());
+    if (!title || taken) { wrong(taken || 'Give your playlist a name.'); return name.focus(); }
+    wrong(''); busy(async () => { const which = await m.save({ name: title, chosen: [...chosen].filter(k => labels.has(k) || !m.shared), ends: $('listends').value, week: week.value }); $('listmaker').close(); openList(which); });
   };
+  $('listdelete').onclick = () => busy(async () => { await m.remove(); $('listmaker').close(); $('playlist').close(); });
   $('listmaker').showModal(); $('listmaker').scrollTop = 0;
-  if (!old) name.focus();
+  if (!m.name) name.focus();
+}
+function editList(id) {
+  const old = lists.find(l => l.id === id)?.data;
+  openMaker({
+    title: old ? 'Edit playlist' : 'New playlist', name: old?.name || '', chosen: old?.verses || [],
+    items: verses.map(v => ({ key: v.id, label: `${v.data.ref} · ${v.data.version}`, words: `${v.data.ref} ${v.data.version} ${v.data.text}` })),
+    taken: t => lists.some(l => l.id !== id && l.data.name.toLowerCase() === t) && 'You already have a playlist with that name.',
+    save: async m => {
+      const key = id || crypto.randomUUID();
+      try { await saveList(key, { ...(lists.find(l => l.id === id)?.data || {}), name: m.name, verses: m.chosen }); } catch { throw new Error('This playlist could not be saved. Your device may be out of space.'); }
+      await refresh(); syncSoon(); return { id: key };
+    },
+    remove: old && (async () => {
+      const l = lists.find(l => l.id === id); if (!l) return;
+      await saveList(l.id, l.data, true); await refresh(); syncSoon();
+      toast(`${l.data.name} deleted. Its verses are still here.`, async () => { await saveList(l.id, l.data); await refresh(); syncSoon(); });
+    })
+  });
 }
 // Playlists are stored next to the verses, so they sync the same way. The empty fields keep an older copy of Sword from tripping over them
 const saveList = (id, d, deleted) => saveVerse(id, { created: Date.now(), ...d, kind: 'list', ref: '', version: '', text: '' }, deleted);
-$('listedit').onclick = () => editList(playing.id);
-$('listdelete').onclick = async () => {
-  const l = lists.find(l => l.id === editing); if (!l) return;
-  await saveList(l.id, l.data, true); $('listmaker').close(); $('playlist').close(); await refresh(); syncSoon();
-  toast(`${l.data.name} deleted. Its verses are still here.`, async () => { await saveList(l.id, l.data); await refresh(); syncSoon(); });
-};
+$('listedit').onclick = () => playing.shared ? editShared(playing.shared) : editList(playing.id);
 /* On a verse's own screen: tap a playlist to put the verse in it or take it out */
 function inLists(v) {
   if (!lists.length) return '';
@@ -214,6 +235,150 @@ function inLists(v) {
     });
     b.setAttribute('aria-pressed', on); return b;
   })), el('p', 'Tap a playlist to add this verse or take it out.', 'hint'));
+}
+
+/* ---------- Us: what the two of you share ---------- */
+const us = () => { const me = account()?.user; return me && together.us.me === me ? together.us : together.blank(me); };
+const others = () => us().people.filter(p => p.user_id !== us().me);
+const nameOf = p => p?.name || (others().length > 1 ? 'Someone' : 'Your partner');
+const person = id => us().people.find(p => p.user_id === id);
+const mineFor = e => verses.find(v => keyOf(v.data) === keyOf(e));
+const longDay = day => new Date(day + 'T12:00').toLocaleDateString(undefined, { month: 'long', day: 'numeric' });
+const spans = (cls, ...kids) => { const e = el('span', '', cls); e.append(...kids.filter(Boolean)); return e; };   // for use inside buttons
+const lasts = l => l.ends ? ` · ${together.ended(l) ? 'ended' : 'ends'} ${longDay(l.ends)}` : '';
+
+async function usNow(tell) {
+  if (account()) await together.load();
+  drawShared();
+  // Only after a full sync, so a new device never reports that you know nothing
+  if (tell && us().status === 'ok') await together.publish(e => { const v = mineFor(e); return v ? step(v.data) : 0; }).catch(() => {});
+}
+function drawShared() { drawUs(); if ($('playlist').open && playing?.shared) drawList(); }
+
+/* One line and bar for each person */
+function race(l) {
+  const u = us(), n = l.verses.length, everyone = [...u.people].sort((a, b) => (b.user_id === u.me) - (a.user_id === u.me));
+  return spans('race', ...everyone.map(p => {
+    const steps = u.progress.find(x => x.list_id === l.id && x.user_id === p.user_id)?.steps || {}, at = e => { if (p.user_id !== u.me) return steps[keyOf(e)] || 0; const v = mineFor(e); return v ? step(v.data) : 0; };
+    const done = l.verses.filter(e => at(e) === 3).length, going = l.verses.filter(e => at(e) === 2).length, meter = spans('meter', el('i', '', 'done'), el('i'));
+    meter.ariaHidden = 'true'; meter.children[0].style.width = `${n && done / n * 100}%`; meter.children[1].style.width = `${n && going / n * 100}%`;
+    return spans('', spans('split', el('span', p.user_id === u.me ? 'You' : nameOf(p)), el('span', `${done} of ${n}${going ? `, ${going} familiar` : ''}`, 'note')), meter);
+  }));
+}
+function cheerCards() {
+  return us().cheers.filter(c => c.to_id === us().me && !c.seen).map(c => {
+    const card = box('card cheer', el('p', `A cheer from ${nameOf(person(c.from_id))}`, 'kicker'), el('p', c.message, 'verse'), button('Got it', '', () => { together.sawCheer(c); drawUs(); }));
+    return card;
+  });
+}
+let naming = false;
+function drawUs() {
+  const u = us(), fresh = cheerCards(), tab = document.querySelector('[data-tab=us]');
+  tab.querySelector('.badge').hidden = !fresh.length; fresh.length ? tab.setAttribute('aria-label', 'Us, new cheer') : tab.removeAttribute('aria-label');
+  $('cheers').replaceChildren(...fresh); $('cheers').hidden = !fresh.length;
+  if (document.activeElement?.id === 'myname') return;   // don't interrupt typing
+  const says = (title, text, ...more) => $('usbody').replaceChildren(box('card', el('h2', title), el('p', text), ...more));
+  if (u.status === 'out') return says('Memorize together', 'Sign in to share playlists, see each other’s progress and send cheers.', button('Sign in', 'main wide', () => { $('settings').click(); $('email').focus(); }));
+  if (u.status === 'setup') return says('One more step', 'The shared area isn’t set up in Supabase yet. The README has the steps, under “Set up the Us tab”.', button('Check again', 'wide', () => usNow()));
+  if (u.status === 'member') return says('Almost there', 'Your account was made after the shared area. In Supabase, run us.sql once more to join it.', button('Check again', 'wide', () => usNow()));
+  if (!u.people.length) return u.status === 'loading' ? $('usbody').replaceChildren(el('p', 'Opening…', 'sub')) : says('Not connected', u.status === 'offline' ? 'You’re offline. What you share will show up here when you have internet.' : 'Sword couldn’t open the shared area just now.', button('Try again', 'wide', () => usNow()));
+  const me = person(u.me), sorted = [...u.lists].sort((a, b) => together.ended(a) - together.ended(b));
+  const tile = l => { const b = button('', 'tile ours', () => openList({ shared: l.id })), w = together.weekVerse(l); b.append(spans('', el('strong', l.name), el('span', plural(l.verses.length, 'verse') + lasts(l), 'note')), ...(w ? [el('span', `This week: ${w.ref}`, 'kicker')] : []), race(l)); return b; };
+  const add = button('', 'tile new', () => editShared()); add.append(el('strong', '+ New shared playlist'), el('span', 'You can both change it', 'note'));
+  const log = el('ul', '', 'log');
+  log.append(...u.cheers.filter(c => c.seen || c.from_id === u.me).slice(0, 6).map(c => { const li = el('li'), out = c.from_id === u.me; li.append(el('span', `“${c.message}”`), el('span', `${out ? `You to ${nameOf(person(c.to_id))}` : `From ${nameOf(person(c.from_id))}`} · ${new Date(c.at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}${out && c.seen ? ' · seen' : ''}`, 'note')); return li; }));
+  $('usbody').replaceChildren(...[
+    u.status !== 'ok' && u.status !== 'loading' && el('p', u.status === 'offline' ? 'You’re offline. This is how things looked last time.' : 'Sword couldn’t get the newest version just now. This is how things looked last time.', 'sub'),
+    (!me.name || naming) && nameForm(me), ...cheerCards(),
+    box('', el('h2', 'Shared playlists', 'label'), box('stack', ...sorted.map(tile), add)),
+    ...others().map(p => box('card', el('h3', `Encourage ${p.name || 'your partner'}`), el('p', 'It shows up when they open Sword.', 'sub'), button('Send a cheer', 'wide', () => openCheer(p)))),
+    !others().length && box('card', el('h3', 'Just you so far'), el('p', 'The other person needs a Sword account in Supabase. After you add it, run us.sql once more.')),
+    log.children.length && box('', el('h2', 'Cheers', 'label'), log),
+    me.name && !naming && button(`You’re “${me.name}” here. Change`, 'link', () => { naming = true; drawUs(); $('myname').focus(); })
+  ].filter(Boolean));
+}
+function nameForm(me) {
+  const form = el('form', '', 'card'), l = el('label', me.name ? 'Your name' : 'What’s your name?'), i = el('input'), wrong = el('p', '', 'error'), save = el('button', 'Save', 'main');
+  l.htmlFor = i.id = 'myname'; i.maxLength = 40; i.value = me.name; i.autocomplete = 'given-name'; wrong.hidden = true; wrong.setAttribute('role', 'alert');
+  form.append(box('', l, i, el('p', 'Shown to the person you share with.', 'hint')), wrong, save);
+  form.onsubmit = async e => {
+    e.preventDefault(); const name = tidy(i.value); if (!name) return i.focus();
+    save.disabled = true;
+    try { await together.saveName(name); naming = false; i.blur(); drawUs(); } catch (err) { wrong.textContent = err.message; wrong.hidden = false; save.disabled = false; }
+  };
+  return form;
+}
+
+/* Sending a cheer */
+const CHEERS = ['Keep going!', 'Proud of you!', 'You’ve got this!', 'Praying for you today'];
+function openCheer(p) {
+  const text = $('cheertext'), wrong = $('cheererror'), send = $('cheersend');
+  $('cheertitle').textContent = `Cheer for ${p.name || 'your partner'}`; text.value = ''; wrong.hidden = true; send.disabled = false;
+  $('cheerpicks').replaceChildren(...CHEERS.map(c => button(c, '', () => { text.value = c; send.focus(); })));
+  send.onclick = async () => {
+    const message = tidy(text.value); if (!message) { wrong.textContent = 'Pick one, or write your own.'; wrong.hidden = false; return; }
+    send.disabled = true; wrong.hidden = true;
+    try { await together.cheer(p.user_id, message); $('cheer').close(); drawUs(); toast(`Sent to ${nameOf(p)}`); }
+    catch (e) { wrong.textContent = e.message; wrong.hidden = false; send.disabled = false; }
+  };
+  $('cheer').showModal();
+}
+
+/* One shared playlist */
+let adding = '';
+function drawOurs() {
+  const l = us().lists.find(l => l.id === playing.shared);
+  if (!l) return $('playlist').close();
+  const have = l.verses.map(mineFor).filter(Boolean), need = l.verses.length - have.length, w = together.weekVerse(l), rows = el('ul', '', 'rows');
+  rows.append(...l.verses.map(e => {
+    const v = mineFor(e); if (v) return row(v, due(v.data) ? 'ready today' : `next review ${when(v.data)}`);
+    const li = el('li', '', 'absent'); li.append(el('strong', e.ref), el('span', `${e.version} · not in your verses yet`, 'note')); return li;
+  }));
+  $('listtitle').textContent = l.name; $('listedit').hidden = false;
+  const play = button('Play', have.length > 1 ? 'main' : 'main wide', () => begin(have)), get = button(adding || `Add ${need === 1 ? 'the missing verse' : `the ${need} missing verses`}`, have.length ? 'wide' : 'main wide', () => addMissing(l)); get.disabled = !!adding;
+  $('listbody').replaceChildren(...[
+    el('p', plural(l.verses.length, 'verse') + lasts(l), 'sub'),
+    w && box('card', el('p', 'This week’s verse', 'kicker'), el('h3', `${w.ref} · ${w.version}`), (mineFor(w)?.data.text || w.text) && el('p', mineFor(w)?.data.text || w.text, 'verse')),
+    have.length > 1 ? box('two', play, button('Shuffle', '', () => begin(shuffle([...have])))) : have.length ? play : '',
+    need && box('', get, el('p', `${need === 1 ? 'One verse here isn’t' : `${need} verses here aren’t`} in your own verses yet. Adding lets you practice.`, 'hint')),
+    box('card', el('h3', 'Memorized so far'), race(l)), rows, w && button('Copyright notices', 'link cite')
+  ].filter(Boolean));
+}
+/* Copies the verses you don't have into your own. Typed ones come with their words, and the rest are looked up fresh */
+async function addMissing(l) {
+  const need = l.verses.filter(e => !mineFor(e)), me = account()?.user; let n = 0, bad = 0, stopped = '';
+  for (const e of need) {
+    adding = `Adding ${n + bad + 1} of ${need.length}…`; drawShared();
+    if (mineFor(e)) continue;
+    try {
+      const d = { ref: e.ref, version: e.version, ...(e.text ? { text: e.text } : await lookup(e.ref, e.version)) };
+      if (account()?.user !== me) break;
+      await saveVerse(crypto.randomUUID(), fresh(d)); n++;
+    } catch (err) { if (err.code === 'notfound') { bad++; continue; } stopped = err.message || 'Your device may be out of space.'; break; }
+  }
+  adding = ''; await refresh(); syncSoon();
+  toast(`${plural(n, 'verse')} added.${bad ? ` ${bad} could not be found.` : ''}${stopped ? ` ${stopped}` : ''}`);
+}
+/* Making or changing one. start: an own playlist to copy */
+function editShared(id, start) {
+  const old = us().lists.find(l => l.id === id), known = new Map((old?.verses || []).map(e => [keyOf(e), e]));
+  // Notes and progress are left out, and looked-up words too: each person looks those up for themselves
+  for (const { data: d } of verses) if (!known.has(keyOf(d))) known.set(keyOf(d), { ref: d.ref, version: d.version, ...(!d.src && { text: d.text }) });
+  openMaker({
+    title: old ? 'Edit shared playlist' : 'New shared playlist', name: old?.name || start?.name || '', shared: true, ends: old?.ends || '', week: old && together.weekVerse(old) ? keyOf(together.weekVerse(old)) : '',
+    items: [...known].map(([key, e]) => ({ key, label: `${e.ref} · ${e.version}`, words: `${e.ref} ${e.version} ${e.text || mineFor(e)?.data.text || ''}` })),
+    chosen: old ? old.verses.map(keyOf) : start ? start.verses.map(v => keyOf(v.data)) : [],
+    taken: t => us().lists.some(l => l.id !== id && l.name.toLowerCase() === t) && 'You already share a playlist with that name.',
+    save: async m => {
+      if (!m.chosen.length) throw new Error('Choose at least one verse.');
+      const saved = await together.saveShared({ id: id || crypto.randomUUID(), updated: old?.updated, name: m.name, verses: m.chosen.map(k => known.get(k)), ends: m.ends, week: m.week ? { key: m.week, start: together.sunday() } : null });
+      drawUs(); syncSoon(); return { shared: saved.id };
+    },
+    remove: old && (async () => {
+      const gone = await together.saveShared(old, true); drawUs();
+      toast(`${old.name} deleted for both of you. Your verses are still here.`, async () => { try { await together.saveShared(gone); drawUs(); } catch (e) { toast(e.message); } });
+    })
+  });
 }
 
 /* ---------- Tabs. The phone's back button returns to Today ---------- */
@@ -231,6 +396,7 @@ function go(tab) {
     now === 'today' ? history.pushState({ tab }, '') : history.replaceState({ tab }, '');
   }
   showTab(tab);
+  if (tab === 'us') usNow();
 }
 addEventListener('popstate', () => showTab(tabNow()));
 document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => go(b.dataset.tab));
@@ -677,9 +843,9 @@ let syncTimer;
 const syncSoon = () => { clearTimeout(syncTimer); syncTimer = setTimeout(syncNow, 800); };
 async function syncNow() {
   paint();
-  if (!account()) return;
-  try { await cloud.sync(); syncState('Synced.'); if (!$('quiz').open) await refresh(); recheck(); }
-  catch (e) { syncState(navigator.onLine === false ? 'You’re offline. Changes are saved here and will sync later.' : `Not synced yet, but everything is saved on this device. (${e.message})`); paint(true); }
+  if (!account()) return drawUs();
+  try { await cloud.sync(); syncState('Synced.'); if (!$('quiz').open) await refresh(); recheck(); usNow(true); }
+  catch (e) { syncState(navigator.onLine === false ? 'You’re offline. Changes are saved here and will sync later.' : `Not synced yet, but everything is saved on this device. (${e.message})`); paint(true); usNow(); }
 }
 /* Checks looked-up text for changes, as API.Bible requires. Your progress stays the same */
 let checking; const checked = new Set();
@@ -704,7 +870,7 @@ const syncState = text => document.querySelectorAll('.syncstate').forEach(e => e
 function paint(keepState) {
   const a = account();
   $('signin').hidden = !!a; $('signedin').hidden = !a;
-  $('syncinfo').textContent = a ? `Signed in as ${a.email}. Your verses match on every device where you sign in.` : 'Sign in with your Sword email and password. Each person sees only their own verses.';
+  $('syncinfo').textContent = a ? `Signed in as ${a.email}. Your verses match on every device where you sign in.` : 'Sign in with your Sword email and password. Your verses stay private, apart from what you share in Us.';
   if (!a && !keepState) syncState(verses.length ? 'Saved on this device only. Sign in under Settings to sync.' : '');
 }
 $('settings').onclick = () => { paint(true); drawReminder(); $('panel').showModal(); };

@@ -97,8 +97,8 @@ main > *, .card > * { min-width: 0; }
 #tabs button[aria-current] { color: var(--accent); font-weight: 700; }
 
 /* Playlists */
-#allpart, #listpart { display: grid; gap: 22px; }
-#allpart > *, #listpart > * { min-width: 0; }
+#allpart, #listpart, #usbody { display: grid; gap: 22px; }
+#allpart > *, #listpart > *, #usbody > * { min-width: 0; }
 #part button { flex: 1; }
 #listpart .card .link { justify-self: center; }
 .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
@@ -109,6 +109,25 @@ main > *, .card > * { min-width: 0; }
 .chips span { font-size: 14px; padding: 1px 9px; border: 1px solid var(--border); border-radius: 99px; color: var(--text-secondary); }
 #listchoices .check { min-height: 48px; border-top: 1px solid var(--border); }
 #listdelete, #listdelete:hover { color: var(--danger); }
+
+/* Us */
+.tile.ours { width: 100%; gap: 12px; }
+.tile.ours > span:first-child { display: grid; gap: 2px; }
+.race { display: grid; gap: 12px; }
+.race > span { display: grid; gap: 6px; }
+.race .split > :first-child { overflow-wrap: anywhere; min-width: 0; }
+.race .note { flex: none; }
+.meter { display: flex; height: 8px; border-radius: 99px; overflow: hidden; background: var(--border); }
+.meter i { background: var(--accent); }
+.meter .done { background: var(--success); }
+.cheer { border-color: var(--accent); }
+.cheer button { justify-self: start; }
+.log { list-style: none; display: grid; gap: 12px; }
+.log li, .absent { display: grid; gap: 2px; overflow-wrap: anywhere; }
+.absent { padding: 12px 16px; }
+#tabs button { position: relative; }
+.badge { position: absolute; top: 6px; left: calc(50% + 12px); width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
+select { width: 100%; min-height: 46px; font: inherit; color: inherit; padding: 10px 12px; border: 1px solid var(--outline); border-radius: 12px; background: var(--bg-card); }
 
 /* One verse */
 .verse { font: 400 22px/1.6 Literata, Georgia, serif; overflow-wrap: anywhere; }

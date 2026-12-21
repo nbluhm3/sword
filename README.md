@@ -32,14 +32,22 @@ You can skip this too. Setting it up once covers both of you.
 4. On each phone, open Sword from its home screen icon, sign in, and open **Settings**. Under **Daily reminder**, choose a time, tick the box, and allow notifications.
 5. Press **Send a test reminder**.
 
-## 4. Put the app online (GitHub)
+## 4. Set up the Us tab
+
+This makes a shared area that only the accounts in your Sword project can open.
+
+1. In Supabase, open **Authentication**, then **Users**, and check that both of you are listed. If someone is missing, add them the way section 1 describes.
+2. Open **SQL Editor**, paste in everything from `us.sql`, and press **Run**. If you add an account later, run it again.
+3. On each phone, sign in to Sword, open **Us**, and enter your name.
+
+## 5. Put the app online (GitHub)
 
 1. At https://github.com, make a **New repository** called `sword`. Choose **Public**. Your verses are not in it.
 2. Press **uploading an existing file**, drag in every file from this folder, and press **Commit changes**.
 3. Open **Settings**, then **Pages**. Under **Branch** choose `main`, then **Save**.
 4. After a few minutes, that page shows the app's address.
 
-## 5. Use it on each phone and computer
+## 6. Use it on each phone and computer
 
 1. Open the address in Chrome.
 2. On a phone: the three-dot menu, then **Add to Home screen** or **Install app**.
@@ -53,8 +61,9 @@ You can skip this too. Setting it up once covers both of you.
 - **Internet.** Practice works without it, except **Out loud**, **Say the word**, **Find the verse** and syncing.
 - **Looked-up verses.** API.Bible requires saved text to be checked for changes at least every 30 days. Sword does this by itself when you open it signed in, with internet. If you change the words by hand, the verse becomes your own typed text and isn't checked again. Out loud reads the NLT back to you, but only shows NKJV and NIV passages, because API.Bible doesn't allow those to be read aloud.
 - **Reminders.** They come within about five minutes of the time you choose, once a day, and only if verses are ready. A phone that is off or saving battery may show it later. Signing out turns the reminder off on that device.
+- **Sharing.** In **Us**, you can both change or delete a shared playlist. To practice one, add its verses to your own, which copies them. The bars count memorized verses. You see each other's name, and progress on shared playlists only. Notes and other verses stay private. Changing something shared needs internet. Shared playlists aren't in backups, but the verses you added from them are.
 - **Playlists.** They're in **Verses**, under **Playlists**. Each theme fills its own, and **New playlist** makes one you choose yourself. Playing a verse before it's due is extra practice and doesn't move its next review, unless you miss it.
 - **Themes.** Sword suggests them from the words in a verse. To change the suggestions, edit the word lists in `themes.js`.
-- **Privacy.** Each person sees only their own verses in the app. Whoever owns the Supabase project can see everything in its dashboard. In the voice quiz, Chrome usually sends your voice to Google to turn it into text. When a looked-up passage is shown, Sword tells API.Bible it was viewed, using random codes and not your name or email.
+- **Privacy.** Each person sees only their own verses in the app, plus what you share in **Us**. Whoever owns the Supabase project can see everything in its dashboard. In the voice quiz, Chrome usually sends your voice to Google to turn it into text. When a looked-up passage is shown, Sword tells API.Bible it was viewed, using random codes and not your name or email.
 - **Pausing.** Supabase pauses free projects after about a week with little use. Verses stay on your device. Sign in to Supabase and press **Resume project** to sync again.
 - **Backups.** Now and then, press **Download a backup** in Settings.
