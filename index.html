@@ -62,6 +62,9 @@ try { setTheme(localStorage.getItem('sword-theme')); } catch (e) {}
 <section class="view" id="view-verses" hidden>
   <header><div class="wrap"><h1>Verses</h1><p class="sub" id="count"></p></div></header>
   <main class="wrap">
+    <div class="row" id="part" role="group" aria-label="Verses or playlists"></div>
+    <div id="listpart" hidden></div>
+    <div id="allpart">
     <div id="find">
       <label for="search">Find a verse</label>
       <input id="search" type="search" placeholder="Reference or any words" autocomplete="off">
@@ -71,6 +74,7 @@ try { setTheme(localStorage.getItem('sword-theme')); } catch (e) {}
     <p id="status" role="status">Opening your verses…</p>
     <ul class="rows" id="list"></ul>
     <button class="link cite">Copyright notices</button>
+    </div>
   </main>
 </section>
 
@@ -96,6 +100,22 @@ try { setTheme(localStorage.getItem('sword-theme')); } catch (e) {}
   <button data-tab="add"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add</button>
   <button data-tab="us"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6M16 4.800a3.5 3.5 0 0 1 0 6.400M18 14.500c2.1.8 3.5 2.8 3.5 5.5"/></svg>Us</button>
 </nav>
+
+<dialog id="playlist" aria-labelledby="listtitle">
+  <div class="bar"><button data-close>Back</button><h2 id="listtitle"></h2><span><button id="listedit">Edit</button></span></div>
+  <div class="page" id="listbody"></div>
+</dialog>
+
+<dialog id="listmaker" aria-labelledby="makertitle">
+  <div class="bar"><button data-close>Cancel</button><h2 id="makertitle"></h2><button class="main" id="listsave">Save</button></div>
+  <div class="page">
+    <p class="error" id="listerror" role="alert" hidden></p>
+    <div><label for="listname">Name</label><input id="listname" maxlength="60" autocomplete="off" placeholder="Verses for hard days"></div>
+    <div><label for="listfind">Find a verse</label><input id="listfind" type="search" autocomplete="off" placeholder="Reference or any words"></div>
+    <fieldset><legend>Verses</legend><p class="hint" id="listpicked" role="status"></p><div id="listchoices"></div></fieldset>
+    <button class="link" id="listdelete">Delete this playlist</button>
+  </div>
+</dialog>
 
 <dialog id="detail" aria-labelledby="dettitle">
   <div class="bar"><button data-close>Back</button><h2 id="dettitle"></h2><button id="edit">Edit</button></div>

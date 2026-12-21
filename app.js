@@ -39,7 +39,7 @@ const NAMES = { cards: 'Note cards', letters: 'First letters', fade: 'Fade out',
 const ABOUT = { cards: 'See one side, remember the other.', letters: 'Say each word from its first letter.', fade: 'Words disappear over four rounds.', blanks: 'Tap a blank and type the missing word.', voice: 'Recite it, and every word is checked.', type: 'Write the whole verse from memory.' };
 
 /* ---------- Your verses ---------- */
-let verses = [];
+let verses = [], lists = [];   // lists: the playlists you made
 const canRecite = () => voice.canListen && navigator.onLine !== false;
 const modeName = d => { const m = modeFor(d, canRecite()); return m.back ? 'Name the reference' : NAMES[m.kind]; };
 const minutes = list => Math.max(1, Math.round(list.reduce((s, v) => s + 40 + v.data.text.split(/\s+/).length * .8, 0) / 60));
@@ -56,17 +56,21 @@ function dots(d) {
   for (let i = 1; i <= 3; i++) e.append(el('i', '', i <= step(d) ? 'on' : ''));
   return e;
 }
-function row(v, note, snippet) {
+function row(v, note, snippet, chips = []) {
   const d = v.data, li = el('li'), b = button('', '', () => openVerse(v.id)), words = el('span', '', 'words');
   words.append(el('strong', d.ref), el('span', `${d.version} · ${note}`, 'note'), ...(snippet ? [el('span', d.text, 'snip')] : []));
+  if (chips.length) { const c = el('span', '', 'chips'); c.append(...chips.map(t => el('span', t))); words.append(c); }
   b.append(words, dots(d)); li.append(b); return li;
 }
 async function refresh() {
-  verses = (await all()).filter(v => !v.deleted).sort(byBook);
+  const saved = (await all()).filter(v => !v.deleted);
+  verses = saved.filter(v => v.data.kind !== 'list').sort(byBook);
+  lists = saved.filter(v => v.data.kind === 'list').sort((a, b) => a.data.name.localeCompare(b.data.name));
   draw();
 }
 function draw() {
-  drawToday(); drawVerses();
+  drawToday(); drawVerses(); drawLists();
+  if ($('playlist').open) drawList();
   if ($('detail').open) drawDetail();
 }
 
@@ -98,7 +102,7 @@ function drawWeek() {
     li.append(name, mark); return li;
   }));
 }
-$('memorized').onclick = () => { only.set('done'); $('search').value = ''; drawVerses(); go('verses'); };
+$('memorized').onclick = () => { part.set('all'); drawPart(); only.set('done'); $('search').value = ''; drawVerses(); go('verses'); };
 
 /* ---------- All verses ---------- */
 const sort = choices($('sort'), [['due', 'Due date'], ['new', 'Newest'], ['book', 'Book']], ['due', 'new', 'book'].find(s => s === memory('sort')) || 'due', s => { memory('sort', s); drawVerses(); });
@@ -116,6 +120,98 @@ function drawVerses() {
 }
 $('search').oninput = drawVerses;
 document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => b.closest('dialog').close());
+
+/* ---------- Playlists. Themes fill themselves, and you can make your own ---------- */
+const part = choices($('part'), [['all', 'All verses'], ['lists', 'Playlists']], 'all', () => drawPart());
+function drawPart() { const mine = part.get() === 'lists'; $('allpart').hidden = mine; $('listpart').hidden = !mine; }
+const themeList = name => ({ theme: name, name, verses: verses.filter(v => themesOf(v.data).includes(name)) });
+// Verses keep the order they were added in. One you deleted is skipped, and comes back if you undo
+const ownList = l => ({ id: l.id, name: l.data.name, verses: l.data.verses.map(id => verses.find(v => v.id === id)).filter(Boolean) });
+const about = list => `${plural(list.length, 'verse')} · about ${minutes(list)} min`;
+
+/* One theme a day: the one with the most verses ready for review, and it stays put until tomorrow */
+function suggestion(full) {
+  const today = dayName(Date.now()), [day, name] = (memory('suggested') || '').split('|');
+  const kept = day === today && full.find(l => l.name === name);
+  if (kept || !full.length) return kept || null;
+  const ready = l => l.verses.filter(v => due(v.data)).length, most = Math.max(...full.map(ready)), best = full.filter(l => ready(l) === most);
+  const pick = best[Math.floor(Date.now() / 864e5) % best.length];
+  memory('suggested', `${today}|${pick.name}`);
+  return pick;
+}
+function drawLists() {
+  const full = THEMES.map(themeList).filter(l => l.verses.length), today = suggestion(full);
+  const tile = l => { const b = button('', 'tile', () => openList(l.theme ? { theme: l.theme } : { id: l.id })); b.append(el('strong', l.name), el('span', plural(l.verses.length, 'verse'), 'note')); return b; };
+  const add = button('', 'tile new', () => editList()); add.append(el('strong', '+ New playlist'), el('span', 'Your own mix', 'note'));
+  $('listpart').replaceChildren(...[
+    today && box('card', el('p', 'Suggested for today', 'kicker'), el('h2', today.name), el('p', about(today.verses), 'sub'), button('Play', 'main wide', () => begin(today.verses)), button('See the verses', 'link', () => openList({ theme: today.name }))),
+    box('', el('h2', 'Your playlists', 'label'), box('tiles', ...lists.map(l => tile(ownList(l))), add)),
+    full.length ? box('', el('h2', 'Themes', 'label'), box('tiles', ...full.map(tile))) : el('p', verses.length ? 'Theme playlists appear when a verse has a theme.' : 'Theme playlists fill in by themselves as you add verses.', 'sub')
+  ].filter(Boolean));
+}
+
+let playing;   // which playlist is open: { theme } or { id }
+const openedList = () => { if (playing?.theme) return themeList(playing.theme); const l = lists.find(l => l.id === playing?.id); return l && ownList(l); };
+function openList(which) { playing = which; drawList(); if (!$('playlist').open) $('playlist').showModal(); $('playlist').scrollTop = 0; }
+function drawList() {
+  const l = openedList();
+  if (!l) return $('playlist').close();
+  const n = l.verses.length, rows = el('ul', '', 'rows');
+  rows.append(...l.verses.map(v => row(v, due(v.data) ? 'ready today' : `next review ${when(v.data)}`, false, themesOf(v.data).filter(t => t !== l.theme))));
+  $('listtitle').textContent = l.name; $('listedit').hidden = !!l.theme;
+  const play = button('Play', n > 1 ? 'main' : 'main wide', () => begin(l.verses));
+  $('listbody').replaceChildren(...[
+    el('p', n ? `${plural(n, 'verse')} · ${l.verses.filter(v => known(v.data)).length} memorized · about ${minutes(l.verses)} min` : 'No verses yet.', 'sub'),
+    !n ? !l.theme && button('Choose verses', 'main wide', () => editList(l.id)) : n > 1 ? box('two', play, button('Shuffle', '', () => begin(shuffle([...l.verses])))) : play,
+    el('p', l.theme ? `Verses with the theme ${l.name} join this playlist automatically.` : 'You choose the verses in this playlist.', 'hint'), rows
+  ].filter(Boolean));
+}
+
+/* Making or changing your own playlist */
+let editing;
+function editList(id) {
+  editing = id; const old = lists.find(l => l.id === id)?.data, chosen = new Set(old?.verses || []);
+  const name = $('listname'), find = $('listfind'), tell = () => $('listpicked').textContent = `${plural(verses.filter(v => chosen.has(v.id)).length, 'verse')} chosen`;
+  name.value = old?.name || ''; find.value = ''; $('listerror').hidden = true; $('listdelete').hidden = !old; $('makertitle').textContent = old ? 'Edit playlist' : 'New playlist';
+  const all = verses.map(v => {
+    const l = el('label', '', 'check'), c = el('input'); c.type = 'checkbox'; c.checked = chosen.has(v.id);
+    c.onchange = () => { c.checked ? chosen.add(v.id) : chosen.delete(v.id); tell(); };
+    l.append(c, el('span', `${v.data.ref} · ${v.data.version}`)); return { l, words: `${v.data.ref} ${v.data.version} ${v.data.text}`.toLowerCase() };
+  });
+  find.oninput = () => { const q = find.value.toLowerCase().split(/\s+/).filter(Boolean); all.forEach(a => a.l.hidden = !q.every(w => a.words.includes(w))); };
+  find.parentElement.hidden = !verses.length;
+  $('listchoices').replaceChildren(...all.map(a => a.l)); tell();
+  $('listsave').onclick = async () => {
+    const title = tidy(name.value), wrong = m => { $('listerror').textContent = m; $('listerror').hidden = false; name.focus(); };
+    if (!title) return wrong('Give your playlist a name.');
+    if (lists.some(l => l.id !== id && l.data.name.toLowerCase() === title.toLowerCase())) return wrong('You already have a playlist with that name.');
+    const key = id || crypto.randomUUID();
+    try { await saveList(key, { ...(lists.find(l => l.id === id)?.data || {}), name: title, verses: [...chosen] }); } catch { return wrong('This playlist could not be saved. Your device may be out of space.'); }
+    await refresh(); syncSoon(); $('listmaker').close(); openList({ id: key });
+  };
+  $('listmaker').showModal(); $('listmaker').scrollTop = 0;
+  if (!old) name.focus();
+}
+// Playlists are stored next to the verses, so they sync the same way. The empty fields keep an older copy of Sword from tripping over them
+const saveList = (id, d, deleted) => saveVerse(id, { created: Date.now(), ...d, kind: 'list', ref: '', version: '', text: '' }, deleted);
+$('listedit').onclick = () => editList(playing.id);
+$('listdelete').onclick = async () => {
+  const l = lists.find(l => l.id === editing); if (!l) return;
+  await saveList(l.id, l.data, true); $('listmaker').close(); $('playlist').close(); await refresh(); syncSoon();
+  toast(`${l.data.name} deleted. Its verses are still here.`, async () => { await saveList(l.id, l.data); await refresh(); syncSoon(); });
+};
+/* On a verse's own screen: tap a playlist to put the verse in it or take it out */
+function inLists(v) {
+  if (!lists.length) return '';
+  return box('card inlists', el('h3', 'Your playlists'), box('row', ...lists.map(l => {
+    const on = l.data.verses.includes(v.id), b = button(l.data.name, '', async () => {
+      const now = lists.find(x => x.id === l.id).data;
+      try { await saveList(l.id, { ...now, verses: on ? now.verses.filter(id => id !== v.id) : [...now.verses, v.id] }); } catch { return toast('That could not be saved.'); }
+      await refresh(); syncSoon(); [...document.querySelectorAll('#detbody .inlists button')].find(x => x.textContent === l.data.name)?.focus();
+    });
+    b.setAttribute('aria-pressed', on); return b;
+  })), el('p', 'Tap a playlist to add this verse or take it out.', 'hint'));
+}
 
 /* ---------- Tabs. The phone's back button returns to Today ---------- */
 const TABS = ['today', 'verses', 'add', 'us'];
@@ -135,6 +231,7 @@ function go(tab) {
 }
 addEventListener('popstate', () => showTab(tabNow()));
 document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => go(b.dataset.tab));
+drawPart();
 showTab(tabNow());
 
 /* ---------- One verse ---------- */
@@ -157,13 +254,13 @@ function drawDetail() {
     catch { saved.textContent = 'The note could not be saved.'; }
   };
   const tags = box('');
-  themePicker(tags, () => (current() || v).data, t => patch(v, { themes: t }));
+  themePicker(tags, () => (current() || v).data, t => { patch(v, { themes: t }); drawLists(); if ($('playlist').open) drawList(); });
   tags.querySelector('details').open = !!tagsOpen;
   tags.addEventListener('toggle', e => { if (tags.isConnected && e.target.isConnected) tagsOpen = e.target.open; }, true);
   $('dettitle').textContent = d.ref;
   $('detbody').replaceChildren(box('', el('p', d.text, 'verse'), el('p', d.version, 'sub'), overdue(d) && el('p', 'Sword hasn’t been able to check this text for changes in over 30 days. Open Sword with internet, signed in, to update it.', 'hint')),
     button(due(d) ? 'Practice now' : 'Practice this verse', 'main wide', () => begin([v])),
-    box('card', head, bar, el('p', `${advice(d)} ${next}`, 'sub')), box('card', el('h3', 'Themes'), tags), box('card', label, note, saved), accepted(v), button('Copyright notices', 'link cite'));
+    box('card', head, bar, el('p', `${advice(d)} ${next}`, 'sub')), box('card', el('h3', 'Themes'), tags), inLists(v), box('card', label, note, saved), accepted(v), button('Copyright notices', 'link cite'));
 }
 
 /* Every screen with verses links to the copyright notices */
@@ -620,7 +717,7 @@ choices($('theme'), [['system', 'System'], ['light', 'Light'], ['dark', 'Dark']]
 choices($('defversion'), versionOptions, favorite(), v => { memory('version', v); manyVersion.set(v); if (!$('add-ref').value && !$('add-text').value) blankAdd(); });
 $('going').checked = memory('going') === 'yes'; $('going').onchange = () => memory('going', $('going').checked ? 'yes' : 'no');
 $('export').onclick = () => {
-  const a = el('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({ app: 'sword', verses: verses.map(v => v.data) }, null, 2)], { type: 'application/json' }));
+  const a = el('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({ app: 'sword', verses: verses.map(v => v.data), playlists: lists.map(ownList).map(l => ({ name: l.name, verses: l.verses.map(v => [v.data.ref, v.data.version]) })) }, null, 2)], { type: 'application/json' }));
   a.download = `sword-backup-${new Date().toLocaleDateString('en-CA')}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
 };
 $('import').onclick = () => $('file').click();
@@ -632,7 +729,13 @@ $('file').onchange = async () => {
       const num = k => Number(d[k]) || 0;
       await saveVerse(crypto.randomUUID(), { ref: String(d.ref), version: String(d.version || ''), text: String(d.text), note: String(d.note || ''), also: Array.isArray(d.also) ? d.also.slice(-30).map(a => ({ want: String(a?.want), heard: String(a?.heard), show: String(a?.show), word: String(a?.word) })) : [], ...(d.src && { src: { at: Number(d.src.at) || 0, fums: Array.isArray(d.src.fums) ? d.src.fums.map(String).slice(0, 5) : [] } }), ...(d.themes && { themes: { add: THEMES.filter(t => d.themes.add?.includes?.(t)), drop: THEMES.filter(t => d.themes.drop?.includes?.(t)) } }), created: num('created') || Date.now(), ...(d.wait === undefined ? { box: num('box') } : { wait: num('wait'), wins: num('wins'), winDay: String(d.winDay || ''), mem: d.mem === true, days: Array.isArray(d.days) ? d.days.map(String).slice(-10) : [] }), due: num('due'), seen: num('seen'), right: num('right') }); n++;
     }
-    await refresh(); syncSoon(); toast(`${plural(n, 'verse')} added`);
+    await refresh();
+    let m = 0;   // playlists you don't have yet
+    for (const l of Array.isArray(data.playlists) ? data.playlists : []) {
+      const name = tidy(String(l?.name || '')); if (!name || !Array.isArray(l.verses) || lists.some(x => x.data.name.toLowerCase() === name.toLowerCase())) continue;
+      await saveList(crypto.randomUUID(), { name, verses: l.verses.map(r => verses.find(v => v.data.ref === r?.[0] && v.data.version === r?.[1])?.id).filter(Boolean) }); m++;
+    }
+    await refresh(); syncSoon(); toast(`${plural(n, 'verse')}${m ? ` and ${plural(m, 'playlist')}` : ''} added`);
   } catch { toast('That file isn’t a Sword backup.'); }
   $('file').value = '';
 };
