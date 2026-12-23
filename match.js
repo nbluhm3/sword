@@ -1,4 +1,5 @@
 // Compares what you said or typed with the verse, word by word.
+import { BOOKS } from './words.js';
 
 /* ---------- Words a phone can't tell apart. Each group counts as the same word out loud. Add your own between the bars ---------- */
 const SOUNDS = `there their theyre|to too two|for four|fourth forth|one won|son sun|sons suns|know no|knew new|by buy bye|hear here|right write rite|holy wholly|whole hole|peace piece|reign rain rein|reigns rains
@@ -157,4 +158,27 @@ export function saysRef(answer, ref) {
     out.all ||= wants.some(want => want.every((w, n) => sound(w) === sound(after[n] || '')) && !(TENS.includes(want.at(-1)) && ONES.indexOf(after[want.length]) > 0 && ONES.indexOf(after[want.length]) < 10));
   }
   return out;
+}
+
+// Many people say the reference again after the verse. This splits it off the end, so it isn't counted as extra words.
+// text: the verse part. heard: the reference as it was heard, or ''. right: it was the right one
+const TITLES = BOOKS.map(b => b.toLowerCase().replace(/^\d /, '').split(' ')), LINKS = new Set([...FILLER, 'to']);
+export function endRef(answer, ref, verse, options = {}) {
+  const all = raw(answer), keys = all.map(w => strip(w.low)), m = ref.match(/^(?:([123]) )?(.+?) (\d.*)$/), none = { text: answer, heard: '', right: false };
+  const number = k => /^\d/.test(k) || k === 'hundred' || ONES.includes(k) || k !== 'x' && TENS.includes(k), show = list => list.map(w => w.show).join(' ');
+  let at = all.length, digits = 0;
+  while (at && (number(keys[at - 1]) || LINKS.has(keys[at - 1]))) if (number(keys[--at])) digits++;
+  if (!m || !digits) return none;
+  const like = (w, g) => !!g && (w.replace(/s$/, '') === g.replace(/s$/, '') || sound(w) === sound(g) || nameLike(w, g)), mine = raw(m[2]).map(w => strip(w.low));
+  const book = [mine, ...TITLES].find(t => t.length <= at && t.every((w, i) => like(w, keys[at - t.length + i])));
+  if (book) {
+    let from = at - book.length;
+    if (m[1] && from && /^([123]|one|two|three|first|second|third|1st|2nd|3rd)$/.test(keys[from - 1])) from--;
+    const heard = show(all.slice(from)); return { text: show(all.slice(0, from)), heard, right: saysRef(heard, ref).all };
+  }
+  // The right numbers, but the phone misheard the book. Take off as many words as fits the verse best
+  if (!at || !saysRef(`${m[1] ? m[1] + ' ' : ''}${m[2]} ${show(all.slice(at))}`, ref).all) return none;
+  let best = null;
+  for (let n = 1; n <= Math.min(4, at); n++) { const text = show(all.slice(0, at - n)), { mistakes } = check(verse, text, options); if (!best || mistakes < best.mistakes) best = { mistakes, text, heard: show(all.slice(at - n)), right: true }; }
+  return check(verse, answer, options).perfect ? none : best;
 }

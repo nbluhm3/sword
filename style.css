@@ -40,8 +40,7 @@ header { background: var(--bg-header); padding: calc(24px + env(safe-area-inset-
 h1 { font-size: 32px; }
 .brand { display: inline-flex; flex-direction: column; gap: 6px; }
 .brand svg { display: block; width: 100%; height: 12px; }
-.icon { width: 48px; height: 48px; padding: 0; display: grid; place-items: center; }
-.icon svg, .jump svg, #tabs svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.jump svg, #tabs svg, #menu svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 
 button { font: inherit; font-weight: 500; min-height: 46px; padding: 8px 18px; border: 1px solid var(--outline); border-radius: 12px; background: transparent; color: var(--text-primary); cursor: pointer; }
 button:hover { background: var(--bg-card-hover); }
@@ -59,6 +58,10 @@ input:not([type=checkbox]), textarea { width: 100%; font: inherit; color: inheri
 input:not([type=checkbox]):focus, textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); outline: 1px solid var(--accent); outline-offset: -1px; }
 input:autofill { -webkit-text-fill-color: var(--text-primary); box-shadow: 0 0 0 99px var(--bg-card) inset; }
 textarea { font-family: Literata, Georgia, serif; line-height: 1.6; resize: vertical; }
+/* The passage box grows with its words, and Add stays in view above the tabs once there is something to save */
+#addform .wide + .error, #editform .wide + .error { margin-top: 8px; }
+#add-text, #edit-text { field-sizing: content; min-height: 78px; }
+#addform .save.main { position: sticky; bottom: calc(104px + env(safe-area-inset-bottom)); z-index: 1; box-shadow: 0 0 0 10px var(--bg-card); }
 ::placeholder { color: var(--text-secondary); opacity: 1; }
 .hint { color: var(--text-secondary); font-size: 15px; margin-top: 6px; }
 .error { color: var(--danger); font-weight: 700; }
@@ -96,12 +99,18 @@ main > *, .card > * { min-width: 0; }
 
 #tabs { position: fixed; inset: auto 0 0; z-index: 3; display: flex; justify-content: center; background: var(--bg-header); border-top: 1px solid var(--border); padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); }
 #tabs button { flex: 1; max-width: 150px; min-height: 58px; padding: 6px 4px; border: 0; display: grid; justify-items: center; align-content: center; gap: 3px; font-size: 14px; color: var(--text-secondary); }
-#tabs button[aria-current] { color: var(--accent); font-weight: 700; }
+#tabs button[aria-current], #tabs button.here { color: var(--accent); font-weight: 700; }
 
 /* Playlists */
 #allpart, #listpart, #usbody { display: grid; gap: 22px; }
 #allpart > *, #listpart > *, #usbody > * { min-width: 0; }
 #part button { flex: 1; }
+/* Search, with what to show and how to sort in one row under it */
+#allpart { gap: 16px; }
+#find { display: grid; gap: 10px; }
+#only { gap: 8px; }
+#only button { padding-inline: 14px; }
+#sort { flex: 1; width: auto; min-width: 130px; max-width: 220px; margin-left: auto; }
 #listpart .card .link { justify-self: center; }
 .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .tile { display: grid; align-content: space-between; gap: 6px; min-height: 92px; padding: 14px 16px; text-align: left; border-color: var(--border); border-radius: 16px; background: var(--bg-card); box-shadow: 0 1px 2px var(--shadow); min-width: 0; }
@@ -128,6 +137,11 @@ main > *, .card > * { min-width: 0; }
 .log li, .absent { display: grid; gap: 2px; overflow-wrap: anywhere; }
 .absent { padding: 12px 16px; }
 #tabs button { position: relative; }
+/* Us and Settings, just above the Menu button */
+#menu { inset: auto max(8px, calc(50% - 367px)) calc(100px + env(safe-area-inset-bottom)) auto; width: 210px; margin: 0; padding: 6px; border: 1px solid var(--border); border-radius: 16px; background: var(--bg-card); color: var(--text-primary); box-shadow: 0 8px 28px rgba(0, 0, 0, .25); }
+#menu button { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 52px; padding: 8px 14px; border: 0; }
+#menu button[aria-current] { color: var(--accent); font-weight: 700; }
+#menu .badge { position: static; margin-left: auto; }
 .badge { position: absolute; top: 6px; left: calc(50% + 12px); width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
 select { width: 100%; min-height: 46px; font: inherit; color: inherit; padding: 10px 12px; border: 1px solid var(--outline); border-radius: 12px; background: var(--bg-card); }
 
@@ -149,6 +163,7 @@ select { width: 100%; min-height: 46px; font: inherit; color: inherit; padding: 
 .squire .two > :only-child { grid-column: 1 / -1; }
 .squire .card .verse strong { color: var(--accent); }
 .sums li { display: flex; justify-content: space-between; align-items: center; gap: 14px; padding: 12px 16px; }
+.sums li > span { text-align: right; min-width: 0; overflow-wrap: anywhere; }
 .sums .good { color: var(--success); font-size: 15px; }
 .squire > * { width: 100%; }
 .past { display: grid; gap: 10px; align-content: start; color: var(--text-secondary); font-size: 16px; }
@@ -204,6 +219,22 @@ dialog { width: 100%; max-width: 100%; height: 100dvh; max-height: 100dvh; margi
 #remindinfo:empty { display: none; }
 summary { cursor: pointer; font-weight: 700; padding: 11px 0; min-height: 46px; }
 details .hint { margin-bottom: 12px; }
+/* Choosing themes: looks like a drop-down, and opens to a list of checkboxes */
+.themes { border: 1px solid var(--outline); border-radius: 12px; background: var(--bg-card); }
+.themes summary { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 12px; font-weight: 500; border-radius: 11px; }
+.themes summary::-webkit-details-marker { display: none; }
+.themes summary svg { width: 22px; height: 22px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.themes summary span { min-width: 0; overflow-wrap: anywhere; }
+.themes summary .none { color: var(--text-secondary); }
+.themes[open] summary { border-bottom: 1px solid var(--border); border-radius: 11px 11px 0 0; }
+.themes[open] summary span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }   /* one line, so the list stays still as you tick */
+.themes[open] summary svg { transform: rotate(180deg); }
+.themes .inside { padding: 6px 12px 12px; }
+.ticks { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); column-gap: 10px; }
+.ticks span { min-width: 0; overflow-wrap: anywhere; }
+.owntheme { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: end; margin-top: 8px; padding-top: 12px; border-top: 1px solid var(--border); }
+.owntheme label { margin: 0; }
+.owntheme input:not([type=checkbox]) { font-weight: 400; margin-top: 6px; }
 ol { padding-left: 24px; margin: 6px 0 10px; }
 #preview { display: grid; gap: 14px; }
 #preview .item { background: var(--bg-card); border: 1px solid var(--border); border-top-color: var(--accent); border-radius: 16px; padding: 14px; display: grid; gap: 10px; }
@@ -220,7 +251,6 @@ button.cite { font-size: 15px; justify-self: center; color: var(--text-secondary
 #modes button:focus-visible { outline-offset: -3px; }
 #modes + .page { padding-top: 16px; }
 .choice { display: grid; text-align: left; padding: 12px 18px; }
-.why { color: var(--text-secondary); overflow-wrap: anywhere; }
 .tall { min-height: min(50dvh, 380px); align-content: start; grid-template-rows: auto auto 1fr; }
 .exref { font-size: 24px !important; }
 .letters { word-spacing: .35em; line-height: 1.9; }

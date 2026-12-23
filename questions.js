@@ -3,7 +3,7 @@
 import { check, saysRef } from './match.js';
 import { BOOKS, spoken, firstLetters } from './words.js';
 import { mayRead } from './lookup.js';
-import { THEMES, themesOf } from './themes.js';
+import { THEMES, allThemes, themesOf } from './themes.js';
 
 const split = text => text.trim().split(/\s+/);
 const bare = s => s.toLowerCase().replace(/[^\p{L}\p{N} ]+/gu, '');
@@ -39,7 +39,7 @@ function whereFound(v, all) {
 function whichTheme(theme, all) {
   const fits = shuffle(all.filter(v => themesOf(v.data).includes(theme)));
   if (!fits.length || fits.length === all.length) return;
-  const refs = [...new Set(fits.map(v => v.data.ref))], book = refs[0].replace(/ \d+(:.*)?$/, ''), name = theme.toLowerCase(), hint = `One is in ${spoken(book + ' 1').replace(/, chapter 1$/, '')}.`;
+  const refs = [...new Set(fits.map(v => v.data.ref))], book = refs[0].replace(/ \d+(:.*)?$/, ''), name = THEMES.includes(theme) ? theme.toLowerCase() : theme, hint = `One is in ${spoken(book + ' 1').replace(/, chapter 1$/, '')}.`;
   return { kind: 'theme', id: fits[0].id, theme, fits: fits.map(v => ({ ref: v.data.ref, text: v.data.text })), refs, title: `Which of your verses fits the theme “${name}”?`, line: `Which of your verses fits the theme “${name}”?`,
     hints: [{ say: hint, show: hint }], answer: refs.length === 1 ? `It’s ${refs[0]}.` : `${andList(refs.slice(0, 2))} ${refs.length === 2 ? 'both fit' : 'are two of them'}.` };
 }
@@ -47,7 +47,7 @@ function whichTheme(theme, all) {
 // Up to n questions of different kinds, each about a different verse. from: the verses to ask about
 export function makeQuiz(all, n, from = all) {
   const seen = from.filter(v => v.data.seen), pool = shuffle(seen.length >= 3 ? seen : from), ids = new Set(pool.map(v => v.id));   // verses you've started learning come first
-  const themes = shuffle(THEMES), kinds = shuffle(['next', 'where', 'theme']), out = [];
+  const themes = shuffle(allThemes(all)), kinds = shuffle(['next', 'where', 'theme']), out = [];
   const make = kind => {
     if (kind === 'theme') { while (themes.length) { const q = whichTheme(themes.pop(), all); if (q && ids.has(q.id)) return q; } return; }
     for (const v of pool) { const q = (kind === 'next' ? whatNext : whereFound)(v, all); if (q) { pool.splice(pool.indexOf(v), 1); return q; } }

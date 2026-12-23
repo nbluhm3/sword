@@ -35,9 +35,17 @@ export function suggest(text) {
 // A verse only stores the themes you added or took off yourself, and those always win over the suggestions
 export function themesOf(d) {
   const { add = [], drop = [] } = d.themes || {}, auto = suggest(d.text || '');
-  return THEMES.filter(n => !drop.includes(n) && (add.includes(n) || auto.includes(n)));
+  return [...THEMES.filter(n => !drop.includes(n) && (add.includes(n) || auto.includes(n))), ...add.filter(mine)];
+}
+// Themes you made up are kept on the verses that have them, so one lasts as long as a verse uses it
+const mine = n => !THEMES.includes(n);
+export const allThemes = verses => [...THEMES, ...[...new Set(verses.flatMap(v => (v.data.themes?.add || []).filter(mine)))].sort((a, b) => a.localeCompare(b))];
+// Tidies a name you typed. If you already have that theme, it gives back the name it has now
+export function themeName(typed, have = THEMES) {
+  const name = String(typed ?? '').replace(/[\s|]+/g, ' ').trim().slice(0, 30).trim();
+  return have.find(n => n.toLowerCase() === name.toLowerCase()) || name;
 }
 export function setTag(own, name, on) {
   const { add = [], drop = [] } = own || {}, not = list => list.filter(n => n !== name);
-  return on ? { add: [...not(add), name], drop: not(drop) } : { add: not(add), drop: [...not(drop), name] };
+  return on ? { add: [...not(add), name], drop: not(drop) } : { add: not(add), drop: mine(name) ? not(drop) : [...not(drop), name] };
 }

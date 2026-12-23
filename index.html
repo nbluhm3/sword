@@ -41,9 +41,6 @@ try { setTheme(localStorage.getItem('sword-theme')); } catch (e) {}
         </div>
         <p class="sub" id="today"></p>
       </div>
-      <button class="icon" id="settings" aria-label="Settings" title="Settings">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.2 2.2M16.2 16.2l2.2 2.2M18.4 5.6l-2.2 2.2M7.8 16.2l-2.2 2.2"/></svg>
-      </button>
     </div>
   </header>
   <main class="wrap">
@@ -67,11 +64,12 @@ try { setTheme(localStorage.getItem('sword-theme')); } catch (e) {}
     <div id="listpart" hidden></div>
     <div id="allpart">
     <div id="find">
-      <label for="search">Find a verse</label>
-      <input id="search" type="search" placeholder="Reference or any words" autocomplete="off">
+      <input id="search" type="search" aria-label="Find a verse" placeholder="Find by reference or any words" autocomplete="off">
+      <div class="row">
+        <div class="row" id="only" role="group" aria-label="Show"></div>
+        <select id="sort" aria-label="Sort by"><option value="due">Due first</option><option value="new">Newest first</option><option value="book">Bible order</option></select>
+      </div>
     </div>
-    <fieldset id="sortbox"><legend>Sort by</legend><div class="row" id="sort"></div></fieldset>
-    <fieldset id="showbox"><legend>Show</legend><div class="row" id="only"></div></fieldset>
     <p id="status" role="status">Opening your verses…</p>
     <ul class="rows" id="list"></ul>
     <button class="link cite">Copyright notices</button>
@@ -111,8 +109,12 @@ try { setTheme(localStorage.getItem('sword-theme')); } catch (e) {}
   <button data-tab="verses"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.5h13v17H6.5A2.5 2.5 0 0 1 4 18V5.500A2 2 0 0 1 6 3.500zM4 18a2.5 2.5 0 0 1 2.5-2.500H19"/></svg>Verses</button>
   <button data-tab="squire"><span class="round"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg></span>Squire</button>
   <button data-tab="add"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add</button>
-  <button data-tab="us"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6M16 4.800a3.5 3.5 0 0 1 0 6.400M18 14.500c2.1.8 3.5 2.8 3.5 5.5"/></svg>Us<i class="badge" hidden></i></button>
+  <button id="menubtn" popovertarget="menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.500h16M4 12h16M4 17.500h16"/></svg>Menu<i class="badge" hidden></i></button>
 </nav>
+<div id="menu" popover role="group" aria-label="Menu">
+  <button data-tab="us"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6M16 4.800a3.5 3.5 0 0 1 0 6.400M18 14.500c2.1.8 3.5 2.8 3.5 5.5"/></svg>Us<i class="badge" hidden></i></button>
+  <button id="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M10.300 3h3.400l.5 2.600 1.900 1.100 2.500-.9 1.700 2.900-2 1.700v2.200l2 1.700-1.700 2.900-2.500-.9-1.900 1.100-.5 2.600h-3.400l-.5-2.600-1.900-1.100-2.500.9-1.700-2.900 2-1.700v-2.200l-2-1.700 1.700-2.900 2.500.9 1.900-1.100z"/></svg>Settings</button>
+</div>
 
 <dialog id="playlist" aria-labelledby="listtitle">
   <div class="bar"><button data-close>Back</button><h2 id="listtitle"></h2><span><button id="listedit">Edit</button></span></div>
@@ -219,6 +221,9 @@ try { setTheme(localStorage.getItem('sword-theme')); } catch (e) {}
       <p class="grouptitle" id="speedtitle">Speaking speed</p>
       <div class="row" id="squirespeed" role="group" aria-labelledby="speedtitle"></div>
       <button id="squiretest" type="button">Hear Squire</button>
+      <p class="grouptitle" id="aftertitle">After each verse</p>
+      <div class="row" id="squireafter" role="group" aria-labelledby="aftertitle"></div>
+      <p class="hint">Keep going: Squire says a reference, you say the verse and its reference, and you hear how you did at the end.</p>
       <p class="grouptitle" id="lengthtitle">Session length</p>
       <div class="row" id="squirelength" role="group" aria-labelledby="lengthtitle"></div>
       <p class="hint">When time is up, you finish the verse you’re on first. Pauses don’t count.</p>

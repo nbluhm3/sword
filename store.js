@@ -32,7 +32,7 @@ export async function putIf(v, was, name) {
 
 // One saved verse: { id, data, updated, base, dirty, deleted }
 // "dirty" means it has changes that are not synced yet. "base" is the version last seen on the server.
-// data: { ref, version, text, note, created, due, seen, right, and its progress (see progress.js) }
+// data: { ref, version, text, note (no longer shown), created, due, seen, right, and its progress (see progress.js) }
 //   src: only for text from API.Bible. themes: only the ones you changed. also: words accepted out loud
 export async function saveVerse(id, data, deleted = false) {
   const old = await get(id);
