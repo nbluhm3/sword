@@ -611,7 +611,8 @@ $('quiz').addEventListener('close', () => {
   if ($('quiz').open) return;   // the browser can report a close late, after practice was opened again
   turn++; voice.hush(); refresh(); syncSoon(); });
 const show = (...kids) => { $('stage').replaceChildren(...kids.filter(Boolean)); $('quiz').scrollTop = 0; };
-const heading = (text, count = '') => { $('qtitle').textContent = text; $('progress').textContent = count; $('modes').hidden = true; };
+const heading = (text, count = '') => { $('qtitle').textContent = text; $('progress').textContent = count; $('modes').hidden = $('along').hidden = true; };
+const along = (done, all) => { $('along').hidden = false; $('along').style.width = `${done / all * 100}%`; };   // the thin line under the title
 const openQuiz = () => { if ($('quiz').open) return; turn++; voice.hush(); $('quiz').showModal(); };
 const usableModes = () => Object.keys(NAMES).filter(k => k !== 'voice' || voice.canListen);
 const newGame = (queue, kind, back) => ({ kind, back, queue, right: 0, done: 0, missed: [], reached: [], keepGoing: memory('going') === 'yes' });
@@ -670,13 +671,13 @@ function play(game) {
   };
   /* Switching stays in effect for the rest of the session */
   $('modes').hidden = false;
-  $('modes').replaceChildren(...usableModes().map(k => { const b = button(NAMES[k], '', () => { if (k === kind) return; voice.hush(); if ($('stage').querySelector('.verdict.no')) game.helped = v.id; game.kind = k; game.back = false; play(game); }); b.setAttribute('aria-pressed', k === kind); return b; }));
-  const picked = $('modes').querySelector('[aria-pressed=true]');
-  $('modes').scrollLeft = picked.offsetLeft - ($('modes').clientWidth - picked.offsetWidth) / 2;
+  $('mode').replaceChildren(...usableModes().map(k => new Option(NAMES[k], k))); $('mode').value = kind;
+  $('mode').onchange = () => { voice.hush(); if ($('stage').querySelector('.verdict.no')) game.helped = v.id; game.kind = $('mode').value; game.back = false; play(game); };
+  along(game.done, game.queue.length);
   SCREENS[kind](game, v, next, () => me === turn, back); viewed(v.data.src);
 }
 function finish(game) {
-  heading('Summary');
+  heading('Summary'); along(1, 1);
   const again = game.missed, list = el('ul');
   list.style.paddingLeft = '22px'; again.forEach(v => list.append(el('li', `${v.data.ref} (${v.data.version})`)));
   show(el('p', again.length ? `You got ${game.right} of ${game.queue.length}.` : game.queue.length === 1 ? 'You got it. Well done!' : `All ${game.queue.length} right. Well done!`, 'verdict'),
@@ -768,7 +769,7 @@ function showBlanks(game, v, next, current) {
     } catch (e) { if (current()) say.textContent = trouble(e); }
     spot.classList.remove('hearing'); speak.disabled = false;
   });
-  show(box('card tall', el('h2', d.ref, 'exref'), el('p', d.version, 'sub'), p, say, el('p', ABOUT.blanks, 'hint low')), speak,
+  show(box('card tall typed', el('h2', d.ref, 'exref'), el('p', d.version, 'sub'), p, say, el('p', ABOUT.blanks, 'hint low')), speak,
     box('two', button('Show the verse', '', () => {
       turnOff(); show(title(v), el('p', d.text, 'live'), box('two', button('Missed it', '', () => next(false)), button('I got it', 'main', () => next(true))));
     }), test));

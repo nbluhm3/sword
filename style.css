@@ -246,10 +246,20 @@ button.cite { font-size: 15px; justify-self: center; color: var(--text-secondary
 #filled:empty { display: none; }
 
 /* Practice */
-#modes { display: flex; gap: 8px; overflow-x: auto; padding: 14px 16px 2px; max-width: 640px; margin: 0 auto; position: relative; scrollbar-width: none; }
-#modes button { flex: none; padding: 8px 14px; }
-#modes button:focus-visible { outline-offset: -3px; }
-#modes + .page { padding-top: 16px; }
+#quiz[open] { display: flex; flex-direction: column; }
+#quiz > * { flex: none; }
+#along { position: absolute; left: 0; bottom: -1px; height: 3px; background: var(--accent); border-radius: 0 3px 3px 0; transition: width .3s; }
+#modes { width: 100%; max-width: 640px; margin: 0 auto; padding: 14px 16px 0; }
+#stage { width: 100%; flex: 1 0 auto; align-content: start; padding-bottom: 12px; }
+#modes + .page { padding-top: 14px; }
+#modes[hidden] + .page { padding-top: 24px; }
+#stage > .link { justify-self: center; }
+#quiz .foot { margin: 0; }
+/* The card fills the screen, with the buttons at the bottom. Not where you type, because the keyboard would cover them */
+#stage:has(> .flip, > .tall:not(.typed)) { grid-template-rows: 1fr; grid-auto-rows: auto; align-content: stretch; gap: 14px; }
+#stage:has(> .flip, > .tall:not(.typed)) > :last-child { position: sticky; bottom: 0; z-index: 1; padding: 6px 0; background: var(--bg-page); }
+#stage:has(> .listening) { grid-template-rows: auto 1fr; grid-auto-rows: auto; align-content: stretch; }
+.listening { align-content: center; }
 .choice { display: grid; text-align: left; padding: 12px 18px; }
 .tall { min-height: min(50dvh, 380px); align-content: start; grid-template-rows: auto auto 1fr; }
 .exref { font-size: 24px !important; }
@@ -309,5 +319,5 @@ button.cite { font-size: 15px; justify-self: center; color: var(--text-secondary
 #toast { position: fixed; inset: auto auto calc(88px + env(safe-area-inset-bottom)) 50%; translate: -50% 0; margin: 0; max-width: calc(100vw - 32px); width: max-content; border: 1px solid var(--accent); border-radius: 8px; background: var(--bg-card-hover); color: var(--text-primary); padding: 10px 16px; }
 #toast:popover-open { display: flex; gap: 14px; align-items: center; }
 #toast button { color: var(--accent); min-height: 40px; }
-@media (prefers-reduced-motion: reduce) { .orb i { animation: none; } .inner { transition: none; } .mic.on { animation: none; box-shadow: 0 0 0 8px var(--accent-soft); } }
+@media (prefers-reduced-motion: reduce) { #along { transition: none; } .orb i { animation: none; } .inner { transition: none; } .mic.on { animation: none; box-shadow: 0 0 0 8px var(--accent-soft); } }
 body:has(dialog[open]) { overflow: hidden; }

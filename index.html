@@ -179,8 +179,8 @@ try { setTheme(localStorage.getItem('sword-theme')); } catch (e) {}
 </dialog>
 
 <dialog id="quiz" aria-labelledby="qtitle">
-  <div class="bar"><button data-close>Close</button><h2 id="qtitle"></h2><span id="progress"></span></div>
-  <div id="modes" role="group" aria-label="Practice mode" hidden></div>
+  <div class="bar"><button data-close>Close</button><h2 id="qtitle"></h2><i id="along" aria-hidden="true" hidden></i><span id="progress"></span></div>
+  <div id="modes" hidden><select id="mode" aria-label="Practice mode"></select></div>
   <div class="page" id="stage"></div>
   <p class="foot"><button class="link cite">Copyright notices</button></p>
 </dialog>
