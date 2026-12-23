@@ -1,7 +1,7 @@
 // The main app: what you see and what the buttons do.
 import { all, saveVerse, account } from './store.js';
 import { VERSIONS, parseRef, order, readCards, tidy, spoken, pieces, firstLetters, keyWords } from './words.js';
-import { check, place, soundsLike } from './match.js';
+import { check, place, soundsLike, bestGuess } from './match.js';
 import { STEPS, known, step, due, practiced, advice, modeFor, dayName } from './progress.js';
 import { lookup, viewed, wantsCheck, overdue, mayRead } from './lookup.js';
 import { THEMES, allThemes, themeName, themesOf, setTag } from './themes.js';
@@ -843,6 +843,7 @@ async function showVoice(game, v, next, current) {
   if (said === null || !current()) return;
   if (!said) return show(title(v), el('p', 'I didn’t hear anything.', 'verdict'), button('Try again', 'main wide', () => play(game)), button('Skip this one', 'wide', () => next(null)));
 
+  said = bestGuess(said, ear.guesses, t => check(d.text, t, opts()).mistakes);
   let r, good, touched = false;
   const judge = () => {
     r = check(d.text, said, opts()); good = r.perfect && !helped;

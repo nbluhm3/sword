@@ -1,6 +1,6 @@
 // Squire, the voice companion. It speaks, listens, takes turns and understands short commands.
 // Results count the same way as the Out loud mode. Everything it says is written here, with no AI yet.
-import { check, place, endRef } from './match.js';
+import { check, place, endRef, bestGuess } from './match.js';
 import { spoken, firstLetters } from './words.js';
 import { viewed, mayRead } from './lookup.js';
 import { themesOf } from './themes.js';
@@ -133,6 +133,7 @@ function startQuick() {
   picking = ''; start('Quick quiz', qs.map(q => find(q.id)), qs);
 }
 function ask() {
+  session.guesses = [];
   if (session.quick) return pose(session.quick[session.at]);
   const v = verse(), d = v.data, slip = slipped(d);
   session.before = session.clue = ''; session.hints = 0; session.first = null; session.heardYou = session.nudged = session.helped = false;
@@ -141,6 +142,7 @@ function ask() {
 }
 /* Asks a quick question. Nothing about it is saved to the verse, because it isn't the whole passage */
 function pose(q = session.q) {
+  session.guesses = [];
   const v = find(q.id); if (!v) { session.q = null; return next(); }
   session.q = q; session.before = session.clue = ''; session.hints = 0; session.heardYou = session.nudged = session.helped = false;
   if (q.kind !== 'theme') viewed(v.data.src);
@@ -206,6 +208,7 @@ function report() {
 /* Hints build up: the theme, then the next word, then the first letter of every word.
    What you said before a hint is kept, so you can carry on from there */
 function hint(said = heard()) {
+  session.guesses.push(...ear?.guesses() || []);
   if (!hintsOn()) { session.before = `${session.before} ${said}`.trim(); return speak('We’re practicing without help for now. Take your time.', recite); }
   if (session.q) {
     const { hints } = session.q, h = hints[Math.min(session.hints++, hints.length - 1)];
@@ -230,7 +233,7 @@ async function grade() {
   const me = ++turn, v = verse(), mine = ear, loud = session.loud; clearTimeout(timer); ear = null;
   const raw = await mine?.finish() || '';
   if (me !== turn || !session) return;
-  const said = `${session.before} ${whileReciting(loud ? withoutEcho(raw, loud) : raw, verseWords()).text}`.trim(), q = session.q;
+  let said = `${session.before} ${whileReciting(loud ? withoutEcho(raw, loud) : raw, verseWords()).text}`.trim(), q = session.q;
   session.before = '';
   if (!said) return speak('I didn’t catch any words. Let’s give it another go.', recite);
   if (q) {
@@ -239,6 +242,7 @@ async function grade() {
     session.clue = ''; session.result = { ok, said, mayCount: !ok && !again }; session.past = []; session.line = ''; session.micOff = false; session.missedCommand = '';
     return speak(ok ? line(session.helped ? 'helped' : 'knew') : `${near && q.kind === 'where' ? 'Right book!' : line('unsure')} ${q.answer}`, choose, 'answer');
   }
+  said = bestGuess(said, [...session.guesses, ...mine?.guesses() || []], t => check(v.data.text, split(t, v).text, opts(v)).mistakes); session.guesses = [];
   const end = split(said, v), r = check(v.data.text, end.text, opts(v)), first = !session.first;
   session.clue = '';
   // Your first try at a verse is the one that's saved. A hint means it comes back tomorrow, as in the Out loud mode
@@ -265,7 +269,7 @@ async function countLater(l) {
   const mine = recap; l.good = true; mine.right++; l.memorized = await app.record(l.id, l.before, true); l.note = l.memorized ? 'Memorized now' : 'Counted as right';
   if (mine === recap) { mine.line = ending(mine); draw(); }
 }
-function retry() { you('Let me try again.'); session.before = session.clue = ''; session.nudged = false; }
+function retry() { session.guesses = []; you('Let me try again.'); session.before = session.clue = ''; session.nudged = false; }
 
 /* ---------- What Squire says. None of these contain a command, in case the microphone hears them ---------- */
 const LINES = {

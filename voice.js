@@ -1,4 +1,5 @@
 // The quiz partner: speaks out loud, and listens while you recite.
+import { guessesIn } from './match.js';
 const Listener = window.SpeechRecognition || window.webkitSpeechRecognition;
 export const canListen = !!Listener;
 const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -46,16 +47,16 @@ export function hear() {
 // Listens until you press Done or reach the end of the verse. Pauses are fine: it quietly starts listening again.
 // onWords(text) is called as you speak. finished(text) says whether the verse is complete.
 export function listen({ onWords, finished, onHint }) {
-  let said = '', now = '', stop = false, cancelled = false, rec, settle;
+  let said = '', now = '', guesses = [], latest = [], stop = false, cancelled = false, rec, settle;
   const text = () => (said + ' ' + now).trim();
   const halt = () => { const ending = rec; try { ending?.stop(); } catch {} setTimeout(() => ending?.onend?.(), 3000); };   // some phones never say they stopped
   const end = () => { stop = true; halt(); };
-  const control = current = { done: end, cancel() { cancelled = true; stop = true; try { rec?.abort(); } catch {} }, hint: () => { control.wantsHint = true; halt(); } };
+  const control = current = { guesses, done: end, cancel() { cancelled = true; stop = true; try { rec?.abort(); } catch {} }, hint: () => { control.wantsHint = true; halt(); } };
   const once = () => new Promise((done, fail) => {
-    rec = new Listener(); rec.lang = 'en-US'; rec.interimResults = true; rec.continuous = false;
+    rec = new Listener(); rec.lang = 'en-US'; rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 5;
     let problem;
     rec.onresult = e => {
-      now = [...e.results].map(r => r[0].transcript).join(' ');
+      now = [...e.results].map(r => r[0].transcript).join(' '); latest = guessesIn(e.results);
       if (/\bhint( please)?\W*$/i.test(now)) { now = now.replace(/\W*\b(give me a |a )?hint( please)?\W*$/i, ''); control.wantsHint = true; rec.onresult = null; rec.stop(); }
       else if (/\b(i'?m|i am) (done|finished)\W*$/i.test(now)) { now = now.replace(/\W*\b(i'?m|i am) (done|finished)\W*$/i, ''); stop = true; rec.onresult = null; rec.stop(); }
       onWords(text());
@@ -63,7 +64,7 @@ export function listen({ onWords, finished, onHint }) {
       if (finished(text())) settle = setTimeout(end, 900);
     };
     rec.onerror = e => { if (!['no-speech', 'aborted'].includes(e.error)) problem = e.error; };
-    rec.onend = () => { rec.onend = rec.onresult = null; clearTimeout(settle); const heard = !!now.trim(); said = text(); now = ''; problem ? fail(new Error(problem)) : done(heard); };
+    rec.onend = () => { rec.onend = rec.onresult = null; clearTimeout(settle); const heard = !!now.trim(); said = text(); now = ''; guesses.push(...latest); latest = []; problem ? fail(new Error(problem)) : done(heard); };
     try { rec.start(); } catch (e) { fail(e); }
   });
   control.result = (async () => {

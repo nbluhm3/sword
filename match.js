@@ -1,5 +1,5 @@
 // Compares what you said or typed with the verse, word by word.
-import { BOOKS } from './words.js';
+import { BOOKS, SMALL } from './words.js';
 
 /* ---------- Words a phone can't tell apart. Each group counts as the same word out loud. Add your own between the bars ---------- */
 const SOUNDS = `there their theyre|to too two|for four|fourth forth|one won|son sun|sons suns|know no|knew new|by buy bye|hear here|right write rite|holy wholly|whole hole|peace piece|reign rain rein|reigns rains
@@ -182,3 +182,48 @@ export function endRef(answer, ref, verse, options = {}) {
   for (let n = 1; n <= Math.min(4, at); n++) { const text = show(all.slice(0, at - n)), { mistakes } = check(verse, text, options); if (!best || mistakes < best.mistakes) best = { mistakes, text, heard: show(all.slice(at - n)), right: true }; }
   return check(verse, answer, options).perfect ? none : best;
 }
+
+/* ---------- The phone's other guesses ---------- */
+// Roughly how a word sounds: its consonants, with ones that are easy to mix up counted as the same
+const shape = k => k.replace(/^(kn|gn)/, 'n').replace(/^wr/, 'r').replace(/^wh/, 'w').replace(/ph/g, 'f').replace(/gh/g, '').replace(/c(?=[eiy])/g, 's').replace(/ck|[cq]/g, 'k').replace(/x/g, 'ks').replace(/z/g, 's').replace(/d/g, 't').replace(/v/g, 'f').replace(/ng/g, 'n')
+  .replace(/^[aeiou]+/, 'a').replace(/(?!^)[aeiouhwy]/g, '').replace(/(.)\1+/g, '$1');
+const NOT = /^(not?|never|none|nothing|cannot|nor|(ca|do|does|did|wo|would|could|should|is|are|was|were|has|have|had|must|sha)nt)$/, ENDING = /^(e?s|e?d|e?n|e?r|ing|eth|e?st|ly)$/;
+// Close enough to be a mishearing. Little words, "not", and endings like "loved" are left alone, since those are often real mistakes
+function alike(from, to) {
+  const a = from.join(''), b = to.join(''), x = shape(a), y = shape(b), size = Math.max(x.length, y.length);
+  if ([...from, ...to].some(w => NOT.test(w)) || from.every(w => SMALL.has(w)) && to.every(w => SMALL.has(w))) return false;
+  let same = 0; while (same < a.length && a[same] === b[same]) same++;
+  if (same > 1 && [a, b].every(w => !w.slice(same) || ENDING.test(w.slice(same)))) return false;
+  return !!x && !!y && (x[0] === y[0] || size > 4) && distance(x, y) <= (size < 3 ? 0 : Math.floor(size / 3));
+}
+// The places where two guesses differ, as [words, words]
+function differences(a, b) {
+  const d = Array.from({ length: a.length + 1 }, () => Array(b.length + 1).fill(0)), out = [];
+  for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--) d[i][j] = a[i] === b[j] ? d[i + 1][j + 1] + 1 : Math.max(d[i + 1][j], d[i][j + 1]);
+  let i = 0, j = 0, from = [], to = [];
+  const close = () => { if (from.length && to.length) { if (from.length === to.length) from.forEach((w, n) => out.push([[w], [to[n]]])); if (from.length + to.length > 2 && from.length < 4 && to.length < 4) out.push([from, to]); } from = []; to = []; };
+  while (i < a.length || j < b.length) {
+    if (i < a.length && j < b.length && a[i] === b[j]) { close(); i++; j++; }
+    else if (j >= b.length || i < a.length && d[i + 1][j] >= d[i][j + 1]) from.push(a[i++]);
+    else to.push(b[j++]);
+  }
+  close(); return out;
+}
+// Swaps in words the phone also thought it might have heard, when they sound alike and fit better.
+// guesses: for each stretch of speech, the first guess and then the others. mistakes(text): how many there would be
+export function bestGuess(text, guesses, mistakes) {
+  const split = t => t.split(/\s+/).filter(w => strip(w.toLowerCase())), key = w => strip(w.toLowerCase());
+  let words = split(text), least = mistakes(text), changed = false;
+  for (const [top, ...others] of guesses) for (const other of others) for (const [from, to] of differences(split(top).map(key), split(other).map(key))) {
+    if (!least) return changed ? words.join(' ') : text;
+    if (!alike(from, to)) continue;
+    for (let i = 0; i + from.length <= words.length; i++) {
+      if (!from.every((w, n) => key(words[i + n]) === w)) continue;
+      const next = [...words.slice(0, i), ...to, ...words.slice(i + from.length)], m = mistakes(next.join(' '));
+      if (m < least) { words = next; least = m; changed = true; }
+    }
+  }
+  return changed ? words.join(' ') : text;
+}
+// All the guesses in one result from the phone
+export const guessesIn = results => [...results].map(r => [...r].map(a => a.transcript)).filter(g => g.length > 1);

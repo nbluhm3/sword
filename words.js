@@ -59,7 +59,7 @@ export function pieces(text) {
 }
 export const firstLetters = text => text.replace(WORD, w => [...w][0]);
 
-const SMALL = new Set('a an and are as at be been but by did do does for from had has have he her him his i if in into is it its me my nor not of on or our out shall she so than that the their them then there these they this those through to unto up upon us was we were what when which who whom will with would you your'.split(' '));
+export const SMALL = new Set('a an and are as at be been but by did do does for from had has have he her him his i if in into is it its me my nor not of on or our out shall she so than that the their them then there these they this those through to unto up upon us was we were what when which who whom will with would you your'.split(' '));
 // Picks about a quarter of the words to blank out, choosing ones that carry meaning. Returns their places.
 export function keyWords(list, shuffle) {
   const spots = list.map((p, i) => p.word ? i : -1).filter(i => i >= 0), strong = spots.filter(i => !SMALL.has(list[i].show.toLowerCase()));
